@@ -1,4 +1,4 @@
-name: Build BitAnime.pro v12.2 APK
+name: Build BitAnime Pro v82.0 Native APK
 
 on:
   push:
@@ -13,238 +13,110 @@ env:
   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout v12.2 source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
+      - name: Extract v82.0 Android project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v82_0_GitHub_Safe_Build*.zip' -print -quit)"
+          if [ -z "$ZIP_PATH" ]; then
+            echo "Cannot find BitAnime_Pro_v82_0_GitHub_Safe_Build*.zip in repository root."
+            exit 1
+          fi
+          echo "Extracting $ZIP_PATH"
+          unzip -o "$ZIP_PATH" -d .
+          test -f android/settings.gradle
+          test -f android/app/build.gradle
+          test -f android/app/src/main/java/com/bitanime/pro/MainActivity.java
+          test -f android/app/src/main/java/com/bitanime/pro/BitAnimeVlcPlayerActivity.java
+          test -f android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          test -f .github/workflows/build-apk.yml
+          grep -q 'versionName "82.0"' android/app/build.gradle
+          echo "BitAnime v82.0 native project verified."
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install Android SDK 35 packages
+        shell: bash
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          fi
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Restore original v12 and apply mobile/catalog improvements
+      - name: Restore release signing key from GitHub Secrets (optional)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
-          cat index-html-parts/*.txt | base64 --decode > original-v12.html.br
-          node -e "const fs=require('fs'),z=require('zlib');fs.writeFileSync('index.html',z.brotliDecompressSync(fs.readFileSync('original-v12.html.br')));"
-          cat index-html-v121-patch/*.txt | base64 --decode > update-v121.patch.br
-          node -e "const fs=require('fs'),z=require('zlib');fs.writeFileSync('update-v121.patch',z.brotliDecompressSync(fs.readFileSync('update-v121.patch.br')));"
-          patch --batch --forward -p1 < update-v121.patch
-          cat index-html-v122-patch/*.txt | base64 --decode > update-v122.patch.br
-          node -e "const fs=require('fs'),z=require('zlib');fs.writeFileSync('update-v122.patch',z.brotliDecompressSync(fs.readFileSync('update-v122.patch.br')));"
-          patch --batch --forward -p1 < update-v122.patch
-          grep -q "api.tenrai.org/v1/anime" index.html
-          if grep -q "api.jikan.moe" index.html; then echo "Retired Jikan endpoint still present"; exit 1; fi
-          grep -q "HINDI_DUB_CATALOG" index.html
-          grep -q "Hindi Dubbed Anime" index.html
-          test -s index.html
+          mkdir -p signing
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > signing/bitanime-release.keystore
+            test -s signing/bitanime-release.keystore
+            echo "release_signing=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+            echo "Release signing secrets are not configured; building Debug APK only."
+            echo "release_signing=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release signing secrets are incomplete. Configure all four secrets." >&2
+            exit 1
+          fi
 
-      - name: Prepare Capacitor Android project
+      - name: Build Debug APK
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p www
-          cp index.html www/index.html
-          cp manifest.json www/manifest.json
-          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-          npx cap add android
-          npx cap copy android
+          (cd android && gradle --no-daemon --stacktrace assembleDebug)
+          mkdir -p dist-apks
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apks/BitAnime-Pro-v82.0-Debug.apk
 
-      - name: Add native video chooser bridge and Android permissions
+      - name: Build Signed Release APK
+        if: steps.signing.outputs.release_signing == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, re, textwrap
+          (cd android && gradle --no-daemon --stacktrace assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apks/BitAnime-Pro-v82.0-Release-Signed.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v82.0-Release-Signed.apk
 
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          manifest = open(manifest_path, encoding="utf-8").read()
+      - name: Verify Debug APK
+        shell: bash
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v82.0-Debug.apk
 
-          if "usesCleartextTraffic" not in manifest:
-              manifest = manifest.replace(
-                  "<application",
-                  '<application android:usesCleartextTraffic="true" android:hardwareAccelerated="true"',
-                  1
-              )
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f signing/bitanime-release.keystore
 
-          if 'android:configChanges="' in manifest:
-              manifest = re.sub(
-                  r'android:configChanges="[^"]*"',
-                  'android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"',
-                  manifest
-              )
-
-          provider = textwrap.dedent('''\
-              <provider
-                  android:name="androidx.core.content.FileProvider"
-                  android:authorities="${applicationId}.fileprovider"
-                  android:exported="false"
-                  android:grantUriPermissions="true">
-                  <meta-data
-                      android:name="android.support.FILE_PROVIDER_PATHS"
-                      android:resource="@xml/file_paths" />
-              </provider>
-          ''').rstrip()
-
-          if "androidx.core.content.FileProvider" not in manifest:
-              manifest = manifest.replace("</application>", provider + "\n        </application>", 1)
-
-          open(manifest_path, "w", encoding="utf-8").write(manifest)
-
-          xml_dir = "android/app/src/main/res/xml"
-          os.makedirs(xml_dir, exist_ok=True)
-          with open(os.path.join(xml_dir, "file_paths.xml"), "w", encoding="utf-8") as f:
-              f.write('''<?xml version="1.0" encoding="utf-8"?>
-          <paths xmlns:android="http://schemas.android.com/apk/res/android">
-              <cache-path name="shared_videos" path="shared_videos/" />
-              <cache-path name="cache_root" path="." />
-          </paths>
-          ''')
-
-          java_path = "android/app/src/main/java/com/bitanime/pro/MainActivity.java"
-          os.makedirs(os.path.dirname(java_path), exist_ok=True)
-          java_src = r'''package com.bitanime.pro;
-
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.util.Base64;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.WebView;
-          import androidx.core.content.FileProvider;
-          import com.getcapacitor.BridgeActivity;
-          import java.io.File;
-          import java.io.FileOutputStream;
-          import java.util.Map;
-          import java.util.UUID;
-          import java.util.concurrent.ConcurrentHashMap;
-
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      WebView webView = getBridge().getWebView();
-                      webView.addJavascriptInterface(new BitAnimeNativeBridge(), "BitAnimeAndroid");
-                  }
-              }
-
-              private class BitAnimeNativeBridge {
-                  private final Map<String, File> pendingFiles = new ConcurrentHashMap<>();
-
-                  @JavascriptInterface
-                  public String beginLocalVideo(String fileName) {
-                      try {
-                          File dir = new File(getCacheDir(), "shared_videos");
-                          if (!dir.exists() && !dir.mkdirs()) return "";
-                          String safe = (fileName == null || fileName.isEmpty())
-                              ? "episode.mp4"
-                              : fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
-                          String id = UUID.randomUUID().toString().replace("-", "");
-                          File out = new File(dir, id + "_" + safe);
-                          if (out.exists() && !out.delete()) return "";
-                          pendingFiles.put(id, out);
-                          return id;
-                      } catch (Exception e) {
-                          return "";
-                      }
-                  }
-
-                  @JavascriptInterface
-                  public void appendLocalVideoChunk(String sessionId, String base64Data) {
-                      try {
-                          File out = pendingFiles.get(sessionId);
-                          if (out == null || base64Data == null || base64Data.isEmpty()) return;
-                          byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-                          try (FileOutputStream fos = new FileOutputStream(out, true)) {
-                              fos.write(bytes);
-                              fos.flush();
-                          }
-                      } catch (Exception ignored) {}
-                  }
-
-                  @JavascriptInterface
-                  public boolean finishAndOpenLocalVideo(String sessionId, String mimeType, String title) {
-                      try {
-                          File out = pendingFiles.remove(sessionId);
-                          if (out == null || !out.exists() || out.length() == 0) return false;
-                          Uri uri = FileProvider.getUriForFile(
-                              MainActivity.this, getPackageName() + ".fileprovider", out
-                          );
-                          Intent intent = new Intent(Intent.ACTION_VIEW);
-                          intent.setDataAndType(
-                              uri,
-                              (mimeType != null && !mimeType.isEmpty()) ? mimeType : "video/*"
-                          );
-                          intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                          Intent chooser = Intent.createChooser(
-                              intent,
-                              (title != null && !title.isEmpty()) ? "Open " + title + " with" : "Open video with"
-                          );
-                          chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(chooser);
-                          return true;
-                      } catch (Exception e) {
-                          return false;
-                      }
-                  }
-
-                  @JavascriptInterface
-                  public boolean openVideoUrl(String url, String title) {
-                      try {
-                          if (url == null || !(url.startsWith("https://") || url.startsWith("http://") || url.startsWith("content://"))) {
-                              return false;
-                          }
-                          Intent intent = new Intent(Intent.ACTION_VIEW);
-                          intent.setDataAndType(Uri.parse(url), "video/*");
-                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          Intent chooser = Intent.createChooser(
-                              intent,
-                              (title != null && !title.isEmpty()) ? "Open " + title + " stream with" : "Open stream with"
-                          );
-                          chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(chooser);
-                          return true;
-                      } catch (Exception e) {
-                          return false;
-                      }
-                  }
-              }
-          }
-          '''
-          with open(java_path, "w", encoding="utf-8") as f:
-              f.write(java_src)
-          print("Native BitAnime video bridge and FileProvider configured.")
-          PY
-
-      - name: Build debug APK
-        run: |
-          set -euo pipefail
-          cd android
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../BitAnime-Pro-v12.2.apk
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/apksigner" verify --verbose ../BitAnime-Pro-v12.2.apk
-
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v12.2-APK
-          path: BitAnime-Pro-v12.2.apk
+          name: BitAnime-Pro-v82.0-APKs
+          path: dist-apks/*.apk
           if-no-files-found: error
-          retention-days: 30
