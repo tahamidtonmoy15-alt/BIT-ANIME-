@@ -4,8 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip'
 
 permissions:
   contents: read
@@ -21,14 +19,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Detect v83.0 upload
+        id: source
+        shell: bash
+        run: |
+          if [ -f "BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No v83.0 ZIP uploaded yet; skipping build."
+          fi
+
       - name: Extract and verify v83.0 source
+        if: steps.source.outputs.found == 'true'
         shell: bash
         run: |
           set -euo pipefail
           ZIP_PATH="BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip"
-          test -f "$ZIP_PATH"
           if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
-            echo "Refusing to extract a private signing directory from a public repository ZIP."
+            echo "Refusing to extract signing files from a public repository ZIP."
             exit 1
           fi
           rm -rf android
@@ -44,17 +53,20 @@ jobs:
           echo "Verified BitAnime v83.0 source."
 
       - name: Setup Java 17
+        if: steps.source.outputs.found == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle 8.11.1
+        if: steps.source.outputs.found == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
       - name: Install Android SDK 35 packages
+        if: steps.source.outputs.found == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -69,6 +81,7 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Restore release signing key from GitHub Secrets (optional)
+        if: steps.source.outputs.found == 'true'
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -92,6 +105,7 @@ jobs:
           fi
 
       - name: Build Debug APK
+        if: steps.source.outputs.found == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -100,7 +114,7 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk dist-apks/BitAnime-Pro-v83.0-Debug.apk
 
       - name: Build Signed Release APK
-        if: steps.signing.outputs.release_signing == 'true'
+        if: steps.source.outputs.found == 'true' && steps.signing.outputs.release_signing == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -108,14 +122,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE_PASSWORD"
-          test -n "$KEY_ALIAS"
-          test -n "$KEY_PASSWORD"
           (cd android && gradle --no-daemon --stacktrace assembleRelease)
           cp android/app/build/outputs/apk/release/app-release.apk dist-apks/BitAnime-Pro-v83.0-Release-Signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v83.0-Release-Signed.apk
 
       - name: Verify Debug APK
+        if: steps.source.outputs.found == 'true'
         run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v83.0-Debug.apk
 
       - name: Remove temporary signing key
@@ -123,6 +135,7 @@ jobs:
         run: rm -f signing/bitanime-release.keystore
 
       - name: Upload APK artifacts
+        if: steps.source.outputs.found == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: BitAnime-Pro-v83.0-APKs
