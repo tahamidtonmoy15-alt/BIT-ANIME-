@@ -268,15 +268,7 @@ public class BitAnimeHybridPlayer {
         pausePlayback();
         showHud("Sleep Timer: Playback Paused");
     };
-    private final Runnable blackScreenWatchdog = () -> {
-        if (viewMode == VIEW_HIDDEN || activity.isFinishing() || activity.isDestroyed()) return;
-        if (!firstFrameRendered && !MODE_SW.equals(activeDecoder)) {
-            autoSwitchedToSw = true;
-            long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
-            showHud("Switching to SW Decoder...");
-            startEngine(MODE_SW, pos);
-        }
-    };
+    private final Runnable blackScreenWatchdog;
     private final Runnable progressTicker = new Runnable() {
         @Override
         public void run() {
@@ -300,6 +292,15 @@ public class BitAnimeHybridPlayer {
         this.activity = activity;
         this.hostContainer = hostContainer;
         this.callbacks = callbacks;
+        this.blackScreenWatchdog = () -> {
+            if (viewMode == VIEW_HIDDEN || this.activity.isFinishing() || this.activity.isDestroyed()) return;
+            if (!firstFrameRendered && !MODE_SW.equals(activeDecoder)) {
+                autoSwitchedToSw = true;
+                long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
+                showHud("Switching to SW Decoder...");
+                startEngine(MODE_SW, pos);
+            }
+        };
         inflateAndBuild();
     }
 
