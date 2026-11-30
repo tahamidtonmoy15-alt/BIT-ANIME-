@@ -1,9 +1,15 @@
-name: Build BitAnime Pro v83.0 APK (Direct Native Gradle)
+name: Build BitAnime Pro v84.0 Android APK
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build-apk:
@@ -12,57 +18,53 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.11.1
+      - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      - name: Verify Android SDK 35
-        run: |
-          set -euo pipefail
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "sdk.dir=$SDK_DIR" > android/local.properties
-          SDKMANAGER=$(find "$SDK_DIR" -maxdepth 4 -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0" || true
-          fi
+      - name: Set up Android SDK 35
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract v83 source and build Debug APK
+      - name: Verify BitAnime v84 source
+        shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip"
-          mkdir -p dist-apks
-          if [ ! -f "$ZIP_PATH" ]; then
-            echo "Waiting for BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip to be uploaded at repository root."
-            exit 0
-          fi
-          if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
-            echo "Signing material is not allowed in the public repository ZIP."
-            exit 1
-          fi
-          rm -rf android /tmp/bitanime-v83-source
-          mkdir -p /tmp/bitanime-v83-source
-          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v83-source
-          test -d /tmp/bitanime-v83-source/android
-          cp -a /tmp/bitanime-v83-source/android ./android
+          test -f android/settings.gradle
+          test -f android/build.gradle
           test -f android/app/build.gradle
-          grep -q 'versionName "83.0"' android/app/build.gradle
-          grep -q 'versionCode 87' android/app/build.gradle
-          grep -q 'kotlin-stdlib-jdk7' android/app/build.gradle
-          (cd android && gradle assembleDebug --no-daemon --stacktrace)
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apks/BitAnime-Pro-v83.0-Debug.apk
+          test -f android/app/src/main/AndroidManifest.xml
+          grep -Eq 'applicationId "com\\.bitanime\\.pro"' android/app/build.gradle
+          grep -Eq 'versionCode[[:space:]]+88' android/app/build.gradle
+          grep -Eq 'versionName[[:space:]]+"84\\.0"' android/app/build.gradle
+          echo "Verified BitAnime v84.0 (versionCode 88)."
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p android assembleDebug --no-daemon --stacktrace
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.bitanime.pro' versionCode='88' versionName='84.0'"
+          mkdir -p dist-apks
+          cp "$APK" dist-apks/BitAnime-Pro-v84.0-Debug.apk
+          sha256sum dist-apks/BitAnime-Pro-v84.0-Debug.apk
           ls -lh dist-apks/
 
-      - name: Upload BitAnime Pro v83.0 APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v83.0-APKs
-          path: dist-apks/*.apk
-          if-no-files-found: ignore
+          name: BitAnime-Pro-v84.0-APK
+          path: dist-apks/BitAnime-Pro-v84.0-Debug.apk
+          if-no-files-found: error
+          retention-days: 14
