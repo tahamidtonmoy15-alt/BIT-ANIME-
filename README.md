@@ -1,17 +1,38 @@
-# BitAnime.pro v12.2
+# BitAnime Pro v82.0 — Android APK Build
 
-This repository builds the BitAnime.pro Android app from the uploaded v12 source, with the mobile/catalog refinements described below.
+This package contains the native Android/Gradle project for BitAnime Pro v82.0.
 
-## Included
-- Mobile-first header with horizontally scrollable genre navigation so category controls no longer force the toolbar off-screen.
-- Refined hero spotlight sizing and poster layout for narrow screens.
-- Separate Hindi Dubbed Anime catalogue with 251 preserved historical entries, searchable/filterable by genre and dub label.
-- Original catalogue status labels are retained; they do not guarantee that every season is currently available in Hindi on every streaming service.
-- AniList public GraphQL metadata, Tenrai's Jikan-compatible public anime catalogue API, and AnimeThemes OP/ED lookup remain connected.
-- Native Android video handoff bridge for compatible local files and stream URLs, opening the Android chooser for installed video players.
+## Build on GitHub Actions
 
-## API keys
-The app's public catalogue lookups use public endpoints and do not require private API keys. Tenrai offers an optional server key for higher throughput, but it is not embedded in this public client build. Never commit a private API key to this public repository.
+1. Extract this ZIP and upload its contents to the root of your GitHub repository (keep the `.github/workflows/build-apk.yml` file).
+2. Open **Actions → Build BitAnime Pro v82.0 APK**. Pushes to `main`/`master` also start a build automatically.
+3. Download the **BitAnime-Pro-v82.0-APKs** artifact from the completed workflow run.
 
-## Build
-Pushes to `main` or a manual workflow run create an installable debug-signed APK. Open GitHub **Actions**, select **Build BitAnime.pro v12.2 APK**, then download the `BitAnime-Pro-v12.2-APK` artifact from the successful run.
+The workflow always builds a Debug APK. It builds a signed Release APK only when all four GitHub Actions repository secrets below are configured.
+
+## Configure stable Release signing (recommended)
+
+The original source ZIP supplied with this project contains a permanent release keystore under `signing/`. Keep that original ZIP in a private place. Do **not** commit the `signing/` folder or the keystore to a public repository.
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+- `KEYSTORE_BASE64` — the full Base64 text from `signing/bitanime-release.keystore.base64.txt` in the original ZIP.
+- `KEYSTORE_PASSWORD` — the keystore password recorded in the original `signing/SIGNING_INFO.txt`.
+- `KEY_ALIAS` — the key alias recorded in the original `signing/SIGNING_INFO.txt`.
+- `KEY_PASSWORD` — the key password recorded in the original `signing/SIGNING_INFO.txt`.
+
+Once configured, the workflow restores the key only on the temporary GitHub runner, signs the Release APK, verifies it, and removes the temporary keystore before the job ends.
+
+## Important install/update note
+
+The previously available v12.2 GitHub APK was Debug-signed. A Debug APK from a different GitHub runner or the v82.0 Release APK may have a different signing certificate, so Android may refuse to install it as an in-place update. Back up the app's library from within the old app before uninstalling it. After the first install of the stable Release APK, keep using the same release keystore for every future update.
+
+## Project details
+
+- Application ID: `com.bitanime.pro`
+- Version name: `82.0`
+- Version code: `86`
+- Compile SDK: `35`
+- Minimum SDK: `23`
+- Gradle: `8.11.1`
+- Android Gradle Plugin: `8.7.3`
