@@ -1,11 +1,11 @@
-name: Build BitAnime Pro v84.0 Android APK
+name: Build BitAnime Pro v85.0 Android APK
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
     paths:
-      - 'android/**'
+      - 'BitAnime_Pro_v85_0_GitHub_Build_Safe.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -34,20 +34,28 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Verify BitAnime v84 source
+      - name: Extract and verify safe v85 source
         shell: bash
         run: |
           set -euo pipefail
-          test -f android/settings.gradle
-          test -f android/build.gradle
-          test -f android/app/build.gradle
-          test -f android/app/src/main/AndroidManifest.xml
+          ZIP_PATH="BitAnime_Pro_v85_0_GitHub_Build_Safe.zip"
+          test -s "$ZIP_PATH"
+          if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
+            echo "Signing files must not be committed to this public repository."
+            exit 1
+          fi
+          rm -rf /tmp/bitanime-v85-source android
+          mkdir -p /tmp/bitanime-v85-source
+          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v85-source
+          test -s /tmp/bitanime-v85-source/android/app/build.gradle
+          cp -a /tmp/bitanime-v85-source/android ./android
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Eq 'versionCode[[:space:]]+88' android/app/build.gradle
-          grep -Fq 'versionName "84.0"' android/app/build.gradle
-          echo "Verified BitAnime v84.0 (versionCode 88)."
+          grep -Fq 'versionCode 89' android/app/build.gradle
+          grep -Fq 'versionName "85.0"' android/app/build.gradle
+          ! grep -R -q 'BitAnimePro2026!' android
+          echo "Verified safe BitAnime v85.0 Android source."
 
-      - name: Build Debug APK
+      - name: Build and verify Debug APK
         shell: bash
         run: |
           set -euo pipefail
@@ -55,16 +63,16 @@ jobs:
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.bitanime.pro' versionCode='88' versionName='84.0'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.bitanime.pro' versionCode='89' versionName='85.0'"
           mkdir -p dist-apks
-          cp "$APK" dist-apks/BitAnime-Pro-v84.0-Debug.apk
-          sha256sum dist-apks/BitAnime-Pro-v84.0-Debug.apk
+          cp "$APK" dist-apks/BitAnime-Pro-v85.0-Debug.apk
+          sha256sum dist-apks/BitAnime-Pro-v85.0-Debug.apk
           ls -lh dist-apks/
 
-      - name: Upload APK artifact
+      - name: Upload BitAnime Pro v85.0 APK
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v84.0-APK
-          path: dist-apks/BitAnime-Pro-v84.0-Debug.apk
+          name: BitAnime-Pro-v85.0-APK
+          path: dist-apks/BitAnime-Pro-v85.0-Debug.apk
           if-no-files-found: error
           retention-days: 14
