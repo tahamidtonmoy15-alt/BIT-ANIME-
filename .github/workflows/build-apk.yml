@@ -6,6 +6,7 @@ on:
     branches: [ main, master ]
     paths:
       - 'BitAnime_Pro_v86_0_GitHub_Build_Safe*.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -53,6 +54,14 @@ jobs:
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-v86-source
           test -s /tmp/bitanime-v86-source/android/app/build.gradle
           cp -a /tmp/bitanime-v86-source/android ./android
+          # LibVLC 3.6.0 may add legacy Kotlin JDK7/JDK8 split artifacts
+          # beside kotlin-stdlib, causing D8 duplicate-class errors.
+          cat >> android/app/build.gradle <<'GRADLE'
+          configurations.configureEach {
+              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+          }
+          GRADLE
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           grep -Fq 'versionCode 90' android/app/build.gradle
           grep -Fq 'versionName "86.0"' android/app/build.gradle
