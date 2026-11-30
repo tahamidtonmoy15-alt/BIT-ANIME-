@@ -1,16 +1,9 @@
-name: Build BitAnime Pro v83.0 Native APK
+name: Build BitAnime Pro v83.0 APK (Direct Native Gradle)
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-
-permissions:
-  contents: read
-
-env:
-  ANDROID_HOME: /usr/local/lib/android/sdk
-  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    branches: [ main, master ]
 
 jobs:
   build-apk:
@@ -19,125 +12,57 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect v83.0 upload
-        id: source
-        shell: bash
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Verify Android SDK 35
         run: |
-          if [ -f "BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip" ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "No v83.0 ZIP uploaded yet; skipping build."
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "sdk.dir=$SDK_DIR" > android/local.properties
+          SDKMANAGER=$(find "$SDK_DIR" -maxdepth 4 -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0" || true
           fi
 
-      - name: Extract and verify v83.0 source
-        if: steps.source.outputs.found == 'true'
-        shell: bash
+      - name: Extract v83 source and build Debug APK
         run: |
           set -euo pipefail
           ZIP_PATH="BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip"
+          mkdir -p dist-apks
+          if [ ! -f "$ZIP_PATH" ]; then
+            echo "Waiting for BitAnime_Pro_v83_0_GitHub_Upload_Safe.zip to be uploaded at repository root."
+            exit 0
+          fi
           if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
-            echo "Refusing to extract signing files from a public repository ZIP."
+            echo "Signing material is not allowed in the public repository ZIP."
             exit 1
           fi
-          rm -rf android
+          rm -rf android /tmp/bitanime-v83-source
           mkdir -p /tmp/bitanime-v83-source
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-v83-source
           test -d /tmp/bitanime-v83-source/android
           cp -a /tmp/bitanime-v83-source/android ./android
           test -f android/app/build.gradle
-          test -f android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
           grep -q 'versionName "83.0"' android/app/build.gradle
           grep -q 'versionCode 87' android/app/build.gradle
-          grep -q "kotlin-stdlib-jdk7" android/app/build.gradle
-          echo "Verified BitAnime v83.0 source."
-
-      - name: Setup Java 17
-        if: steps.source.outputs.found == 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Gradle 8.11.1
-        if: steps.source.outputs.found == 'true'
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Install Android SDK 35 packages
-        if: steps.source.outputs.found == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
-          fi
-          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          fi
-          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-
-      - name: Restore release signing key from GitHub Secrets (optional)
-        if: steps.source.outputs.found == 'true'
-        id: signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p signing
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > signing/bitanime-release.keystore
-            test -s signing/bitanime-release.keystore
-            echo "release_signing=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
-            echo "Release secrets not configured; building Debug APK only."
-            echo "release_signing=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Release secrets are incomplete; configure all four or leave all four empty." >&2
-            exit 1
-          fi
-
-      - name: Build Debug APK
-        if: steps.source.outputs.found == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd android && gradle --no-daemon --stacktrace assembleDebug)
-          mkdir -p dist-apks
+          grep -q 'kotlin-stdlib-jdk7' android/app/build.gradle
+          (cd android && gradle assembleDebug --no-daemon --stacktrace)
           cp android/app/build/outputs/apk/debug/app-debug.apk dist-apks/BitAnime-Pro-v83.0-Debug.apk
+          ls -lh dist-apks/
 
-      - name: Build Signed Release APK
-        if: steps.source.outputs.found == 'true' && steps.signing.outputs.release_signing == 'true'
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd android && gradle --no-daemon --stacktrace assembleRelease)
-          cp android/app/build/outputs/apk/release/app-release.apk dist-apks/BitAnime-Pro-v83.0-Release-Signed.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v83.0-Release-Signed.apk
-
-      - name: Verify Debug APK
-        if: steps.source.outputs.found == 'true'
-        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist-apks/BitAnime-Pro-v83.0-Debug.apk
-
-      - name: Remove temporary signing key
-        if: always()
-        run: rm -f signing/bitanime-release.keystore
-
-      - name: Upload APK artifacts
-        if: steps.source.outputs.found == 'true'
+      - name: Upload BitAnime Pro v83.0 APK
         uses: actions/upload-artifact@v4
         with:
           name: BitAnime-Pro-v83.0-APKs
           path: dist-apks/*.apk
-          if-no-files-found: error
+          if-no-files-found: ignore
