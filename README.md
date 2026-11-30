@@ -1,38 +1,28 @@
-# BitAnime Pro v82.0 — Android APK Build
+# BitAnime Pro v84.0 — Android APK Build
 
-This package contains the native Android/Gradle project for BitAnime Pro v82.0.
+This source package builds the Android app with Java 17, Gradle 8.11.1, and Android SDK 35.
 
-## Build on GitHub Actions
-
-1. Extract this ZIP and upload its contents to the root of your GitHub repository (keep the `.github/workflows/build-apk.yml` file).
-2. Open **Actions → Build BitAnime Pro v82.0 APK**. Pushes to `main`/`master` also start a build automatically.
-3. Download the **BitAnime-Pro-v82.0-APKs** artifact from the completed workflow run.
-
-The workflow always builds a Debug APK. It builds a signed Release APK only when all four GitHub Actions repository secrets below are configured.
-
-## Configure stable Release signing (recommended)
-
-The original source ZIP supplied with this project contains a permanent release keystore under `signing/`. Keep that original ZIP in a private place. Do **not** commit the `signing/` folder or the keystore to a public repository.
-
-In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
-
-- `KEYSTORE_BASE64` — the full Base64 text from `signing/bitanime-release.keystore.base64.txt` in the original ZIP.
-- `KEYSTORE_PASSWORD` — the keystore password recorded in the original `signing/SIGNING_INFO.txt`.
-- `KEY_ALIAS` — the key alias recorded in the original `signing/SIGNING_INFO.txt`.
-- `KEY_PASSWORD` — the key password recorded in the original `signing/SIGNING_INFO.txt`.
-
-Once configured, the workflow restores the key only on the temporary GitHub runner, signs the Release APK, verifies it, and removes the temporary keystore before the job ends.
-
-## Important install/update note
-
-The previously available v12.2 GitHub APK was Debug-signed. A Debug APK from a different GitHub runner or the v82.0 Release APK may have a different signing certificate, so Android may refuse to install it as an in-place update. Back up the app's library from within the old app before uninstalling it. After the first install of the stable Release APK, keep using the same release keystore for every future update.
-
-## Project details
-
+## App details
 - Application ID: `com.bitanime.pro`
-- Version name: `82.0`
-- Version code: `86`
-- Compile SDK: `35`
-- Minimum SDK: `23`
-- Gradle: `8.11.1`
-- Android Gradle Plugin: `8.7.3`
+- Version name: `84.0`
+- Version code: `88`
+- Minimum Android SDK: 23
+- Target SDK: 35
+- Native player dependencies: LibVLC 3.6.0 and Media3 ExoPlayer 1.4.1
+
+## Build with GitHub Actions
+1. Extract this ZIP and upload its contents to the root of your GitHub repository, keeping `.github/workflows/build-apk.yml`.
+2. Make sure GitHub Actions is enabled for the repository.
+3. Open **Actions → Build BitAnime Pro v84.0 APKs** and choose **Run workflow**. A push to `main` or `master` also starts a build.
+4. Open the completed run and download **BitAnime-Pro-v84.0-APKs** under Artifacts.
+
+A Debug APK is always built. A signed Release APK is built only when all four repository Actions secrets are configured: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+
+## Keep release signing private
+The original ZIP supplied separately contains the permanent release keystore. Do not commit that keystore, its Base64 export, or its password information to a public repository. Keep the original signing files in a private backup and add the values as repository Actions secrets only through GitHub's **Settings → Secrets and variables → Actions** page. Never paste signing credentials into chat, source code, or a public commit.
+
+## Installing / updating
+For an in-place Android update, the new APK must be signed with the same signing key as the installed app. A Debug APK uses Android's debug signing key and may not update a previously installed Release APK. If Android reports a signature conflict, back up the app's in-app library first; uninstalling the old app may otherwise remove app data. The signed Release APK built with the same permanent release key is the preferred update path.
+
+## Notes
+The Gradle Wrapper script is included, but this archive does not include `gradle-wrapper.jar`; the supplied GitHub Actions workflow installs Gradle 8.11.1 directly and does not depend on the wrapper.

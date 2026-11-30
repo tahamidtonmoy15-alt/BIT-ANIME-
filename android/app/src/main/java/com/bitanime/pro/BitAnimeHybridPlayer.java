@@ -24,6 +24,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Rational;
@@ -190,6 +191,7 @@ public class BitAnimeHybridPlayer {
     private LinearLayout leftMeterBox;
     private View leftMeterFill;
     private TextView leftMeterLabel;
+    private ImageView leftMeterIcon;
     private LinearLayout rightMeterBox;
     private View rightMeterFill;
     private TextView rightMeterLabel;
@@ -268,7 +270,15 @@ public class BitAnimeHybridPlayer {
         pausePlayback();
         showHud("Sleep Timer: Playback Paused");
     };
-    private final Runnable blackScreenWatchdog;
+    private final Runnable blackScreenWatchdog = () -> {
+        if (viewMode == VIEW_HIDDEN || activity.isFinishing() || activity.isDestroyed()) return;
+        if (!firstFrameRendered && !MODE_SW.equals(activeDecoder)) {
+            autoSwitchedToSw = true;
+            long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
+            showHud("Switching to SW Decoder...");
+            startEngine(MODE_SW, pos);
+        }
+    };
     private final Runnable progressTicker = new Runnable() {
         @Override
         public void run() {
@@ -292,15 +302,6 @@ public class BitAnimeHybridPlayer {
         this.activity = activity;
         this.hostContainer = hostContainer;
         this.callbacks = callbacks;
-        this.blackScreenWatchdog = () -> {
-            if (viewMode == VIEW_HIDDEN || this.activity.isFinishing() || this.activity.isDestroyed()) return;
-            if (!firstFrameRendered && !MODE_SW.equals(activeDecoder)) {
-                autoSwitchedToSw = true;
-                long pos = Math.max(requestedStartPos, getCurrentPositionSafe());
-                showHud("Switching to SW Decoder...");
-                startEngine(MODE_SW, pos);
-            }
-        };
         inflateAndBuild();
     }
 
@@ -544,6 +545,8 @@ public class BitAnimeHybridPlayer {
     // =========================================================================
     private void applyViewMode(int target) {
         viewMode = target;
+        hostContainer.setTranslationX(0f);
+        hostContainer.setAlpha(1f);
         hostContainer.setVisibility(target == VIEW_HIDDEN ? View.GONE : View.VISIBLE);
 
         if (target == VIEW_PORTRAIT || target == VIEW_FULLSCREEN) {
@@ -601,8 +604,8 @@ public class BitAnimeHybridPlayer {
             portraitCenterRow.setVisibility(View.GONE);
             ytBottomActionRow.setVisibility(View.GONE);
             mxBottomActionRow.setVisibility(View.VISIBLE);
-            topContainer.setPadding(dp(14), dp(10), dp(14), dp(12));
-            bottomContainer.setPadding(dp(16), dp(12), dp(16), dp(12));
+            topContainer.setPadding(dp(28), dp(12), dp(28), dp(12));
+            bottomContainer.setPadding(dp(28), dp(12), dp(28), dp(14));
 
             callbacks.onLayoutStateChanged(VIEW_FULLSCREEN);
             setControlsVisible(true);
@@ -624,8 +627,8 @@ public class BitAnimeHybridPlayer {
                 }
             }
 
-            // Rounded live mini video thumbnail inside pill left
-            FrameLayout.LayoutParams vlp = new FrameLayout.LayoutParams(dp(58), dp(44), Gravity.START | Gravity.CENTER_VERTICAL);
+            // Exact Apple Music rounded square live thumbnail inside pill left
+            FrameLayout.LayoutParams vlp = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.START | Gravity.CENTER_VERTICAL);
             vlp.leftMargin = dp(8);
             videoStage.setLayoutParams(vlp);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -644,7 +647,7 @@ public class BitAnimeHybridPlayer {
             FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             );
-            mlp.leftMargin = dp(72);
+            mlp.leftMargin = dp(62);
             miniBar.setLayoutParams(mlp);
 
             callbacks.onLayoutStateChanged(VIEW_MINIMIZED);
@@ -720,16 +723,16 @@ public class BitAnimeHybridPlayer {
         LinearLayout col = new LinearLayout(activity);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setMinimumWidth(dp(62));
-        col.setPadding(dp(8), dp(3), dp(8), dp(3));
+        col.setMinimumWidth(dp(56));
+        col.setPadding(dp(6), dp(2), dp(6), dp(2));
 
         ImageView circle = new ImageView(activity);
         circle.setImageResource(iconRes);
         circle.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        circle.setPadding(dp(10), dp(10), dp(10), dp(10));
+        circle.setPadding(dp(9), dp(9), dp(9), dp(9));
         circle.setColorFilter(Color.WHITE);
-        circle.setBackground(roundBg(Color.parseColor("#AA11141c"), Color.parseColor("#35ffffff"), 21));
-        col.addView(circle, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        circle.setBackground(roundBg(Color.parseColor("#B011141c"), Color.parseColor("#38ffffff"), 20));
+        col.addView(circle, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         TextView tv = new TextView(activity);
         tv.setText(label);
@@ -961,13 +964,13 @@ public class BitAnimeHybridPlayer {
 
         // 6. v82.0 Precision Vertical Meters: LEFT = Volume, RIGHT = Brightness!
         leftMeterBox = buildVerticalMeter(R.drawable.ic_mx_volume, true);
-        FrameLayout.LayoutParams lLp = new FrameLayout.LayoutParams(dp(38), dp(148), Gravity.CENTER_VERTICAL | Gravity.START);
-        lLp.leftMargin = dp(18);
+        FrameLayout.LayoutParams lLp = new FrameLayout.LayoutParams(dp(42), dp(156), Gravity.CENTER_VERTICAL | Gravity.START);
+        lLp.leftMargin = dp(26);
         overlayRoot.addView(leftMeterBox, lLp);
 
         rightMeterBox = buildVerticalMeter(R.drawable.ic_mx_sun, false);
-        FrameLayout.LayoutParams rLp = new FrameLayout.LayoutParams(dp(38), dp(148), Gravity.CENTER_VERTICAL | Gravity.END);
-        rLp.rightMargin = dp(18);
+        FrameLayout.LayoutParams rLp = new FrameLayout.LayoutParams(dp(42), dp(156), Gravity.CENTER_VERTICAL | Gravity.END);
+        rLp.rightMargin = dp(26);
         overlayRoot.addView(rightMeterBox, rLp);
 
         // ==================== TOP CONTAINER ====================
@@ -1013,11 +1016,14 @@ public class BitAnimeHybridPlayer {
         decoderBadgeBtn = new TextView(activity);
         decoderBadgeBtn.setText("HW");
         decoderBadgeBtn.setTextColor(Color.WHITE);
-        decoderBadgeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        decoderBadgeBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        decoderBadgeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        decoderBadgeBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        decoderBadgeBtn.setIncludeFontPadding(false);
+        decoderBadgeBtn.setSingleLine(true);
+        decoderBadgeBtn.setMinWidth(dp(36));
         decoderBadgeBtn.setGravity(Gravity.CENTER);
-        decoderBadgeBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
-        decoderBadgeBtn.setBackground(roundBg(Color.parseColor("#66000000"), Color.parseColor("#44ffffff"), 12));
+        decoderBadgeBtn.setPadding(dp(9), dp(5), dp(9), dp(5));
+        decoderBadgeBtn.setBackground(roundBg(Color.parseColor("#880c0e14"), Color.parseColor("#55ffffff"), 12));
         attachPremiumTouch(decoderBadgeBtn, v -> { scheduleAutoHide(); cycleDecoderMode(); });
         LinearLayout.LayoutParams decLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1041,14 +1047,16 @@ public class BitAnimeHybridPlayer {
 
         mxQuickToolsScroll = new HorizontalScrollView(activity);
         mxQuickToolsScroll.setHorizontalScrollBarEnabled(false);
+        mxQuickToolsScroll.setHorizontalFadingEdgeEnabled(true);
+        mxQuickToolsScroll.setFadingEdgeLength(dp(20));
         mxQuickToolsRow = new LinearLayout(activity);
         mxQuickToolsRow.setOrientation(LinearLayout.HORIZONTAL);
         mxQuickToolsRow.setGravity(Gravity.CENTER_VERTICAL);
-        mxQuickToolsRow.setPadding(dp(4), dp(2), dp(22), dp(2));
+        mxQuickToolsRow.setPadding(dp(2), dp(2), dp(28), dp(2));
 
         ImageView[] holder = new ImageView[1];
 
-        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_night, "Night Mode", v -> toggleNightMode(), holder));
+        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_night, "Night", v -> toggleNightMode(), holder));
         toolNightIcon = holder[0];
 
         mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_autonext, "Auto-Next", v -> toggleAutoNext(), holder));
@@ -1061,16 +1069,16 @@ public class BitAnimeHybridPlayer {
         mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_mute, "Mute", v -> toggleMute(), holder));
         toolMuteIcon = holder[0];
 
-        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_sleep, "Sleep Timer", v -> showSleepTimerDialog(), holder));
+        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_sleep, "Sleep", v -> showSleepTimerDialog(), holder));
         toolSleepIcon = holder[0];
 
-        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_ab, "A-B Repeat", v -> cycleAbRepeat(), holder));
+        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_ab, "A-B", v -> cycleAbRepeat(), holder));
         toolAbIcon = holder[0];
 
-        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_boost, "Audio Boost", v -> cycleAudioBoost(), holder));
+        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_boost, "Boost", v -> cycleAudioBoost(), holder));
         toolBoostIcon = holder[0];
 
-        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_eq, "Equalizer", v -> showEqualizerDialog(), holder));
+        mxQuickToolsRow.addView(makeMxToolCircle(R.drawable.ic_mx_eq, "EQ", v -> showEqualizerDialog(), holder));
         toolEqIcon = holder[0];
 
         // Speed circle with crisp "1X" text badge (exact MX Player look!)
@@ -1110,15 +1118,17 @@ public class BitAnimeHybridPlayer {
 
         mxQuickToolsScroll.addView(mxQuickToolsRow);
 
-        // v82.0: Place toggle cleanly at START with 10dp spacing -> NEVER overlaps "Episodes" on right!
-        mxToolsCollapseBtn = makeVectorBtn(R.drawable.ic_mx_chevron_right, 30, 6, Color.parseColor("#AA141722"), v -> {
+        // v83.0: Cleanly aligned toggle at START with 12dp clearance -> zero overlap with Night or Episodes!
+        mxToolsCollapseBtn = makeVectorBtn(R.drawable.ic_mx_chevron_right, 32, 6, Color.parseColor("#B8141722"), v -> {
             quickToolsExpanded = !quickToolsExpanded;
             mxQuickToolsScroll.setVisibility(quickToolsExpanded ? View.VISIBLE : View.GONE);
             mxToolsCollapseBtn.setRotation(quickToolsExpanded ? 180f : 0f);
         });
         mxToolsCollapseBtn.setRotation(quickToolsExpanded ? 180f : 0f);
-        LinearLayout.LayoutParams tBtnLp = new LinearLayout.LayoutParams(dp(30), dp(30));
-        tBtnLp.rightMargin = dp(10);
+        LinearLayout.LayoutParams tBtnLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        tBtnLp.gravity = Gravity.TOP;
+        tBtnLp.topMargin = dp(8);
+        tBtnLp.rightMargin = dp(12);
         toolsWrapper.addView(mxToolsCollapseBtn, tBtnLp);
         toolsWrapper.addView(mxQuickToolsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         topContainer.addView(toolsWrapper, twLp);
@@ -1359,59 +1369,103 @@ public class BitAnimeHybridPlayer {
         miniBar.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         // Exact 3 Apple Music Pill Controls: Play/Pause · Next · Stop
-        miniPlayBtn = makeVectorBtn(R.drawable.ic_mx_pause, 36, 7, 0, v -> togglePlayPause());
+        miniPlayBtn = makeVectorBtn(R.drawable.ic_mx_pause, 38, 7, 0, v -> togglePlayPause());
         miniBar.addView(miniPlayBtn);
 
-        ImageView nextBtn = makeVectorBtn(R.drawable.ic_mx_next, 34, 7, 0, v -> callbacks.onEpisodeNavRequested("next"));
+        ImageView nextBtn = makeVectorBtn(R.drawable.ic_mx_next, 36, 7, 0, v -> callbacks.onEpisodeNavRequested("next"));
         miniBar.addView(nextBtn);
 
-        ImageView stopBtn = makeVectorBtn(R.drawable.ic_mx_stop, 34, 8, 0, v -> closePlayer());
+        ImageView stopBtn = makeVectorBtn(R.drawable.ic_mx_stop, 36, 9, 0, v -> closePlayer());
         miniBar.addView(stopBtn);
 
-        // Live YouTube mini-player bottom progress line
+        // Live inset progress line cleanly curved inside Apple Music bottom pill
         miniProgressFill = new View(activity);
-        miniProgressFill.setBackgroundColor(Color.parseColor("#f43f5e"));
+        miniProgressFill.setBackground(roundBg(Color.parseColor("#F43F5E"), 0, 2));
         miniProgressFill.setVisibility(View.GONE);
         if (rootView instanceof FrameLayout) {
             FrameLayout.LayoutParams mpBarLp = new FrameLayout.LayoutParams(0, dp(2), Gravity.BOTTOM | Gravity.START);
+            mpBarLp.leftMargin = dp(18);
+            mpBarLp.bottomMargin = dp(1);
             ((FrameLayout) rootView).addView(miniProgressFill, mpBarLp);
         }
+
+        // Apple Music / YouTube Horizontal Swipe-Left/Right-to-Dismiss on Floating Mini-Player Pill!
+        final float[] swipeDownX = new float[1];
+        final boolean[] isMiniSwiping = new boolean[1];
+        textCol.setOnTouchListener((v, ev) -> {
+            if (viewMode != VIEW_MINIMIZED || hostContainer == null) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                swipeDownX[0] = ev.getRawX();
+                isMiniSwiping[0] = false;
+                return false;
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                float dx = ev.getRawX() - swipeDownX[0];
+                if (Math.abs(dx) > dp(14)) {
+                    isMiniSwiping[0] = true;
+                    hostContainer.setTranslationX(dx);
+                    float alpha = Math.max(0.25f, 1f - Math.abs(dx) / (float) Math.max(1, dp(220)));
+                    hostContainer.setAlpha(alpha);
+                    return true;
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                if (isMiniSwiping[0]) {
+                    float dx = ev.getRawX() - swipeDownX[0];
+                    isMiniSwiping[0] = false;
+                    if (Math.abs(dx) > dp(115)) {
+                        float exitX = dx > 0 ? dp(360) : -dp(360);
+                        hostContainer.animate().translationX(exitX).alpha(0f).setDuration(180).withEndAction(() -> {
+                            hostContainer.setTranslationX(0f);
+                            hostContainer.setAlpha(1f);
+                            closePlayer();
+                        }).start();
+                    } else {
+                        hostContainer.animate().translationX(0f).alpha(1f).setDuration(180).start();
+                    }
+                    return true;
+                }
+            }
+            return false;
+        });
     }
 
     private LinearLayout buildVerticalMeter(int iconRes, boolean isLeft) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(6), dp(8), dp(6), dp(8));
-        box.setBackground(roundBg(Color.parseColor("#C40a0c12"), Color.parseColor("#35ffffff"), 18));
+        box.setPadding(dp(7), dp(10), dp(7), dp(10));
+        box.setBackground(roundBg(Color.parseColor("#DC0b0d14"), Color.parseColor("#3Dffffff"), 20));
         box.setVisibility(View.GONE);
 
         TextView valTv = new TextView(activity);
         valTv.setText("50%");
         valTv.setTextColor(Color.WHITE);
-        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        valTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        valTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valTv.setIncludeFontPadding(false);
         box.addView(valTv);
 
         FrameLayout track = new FrameLayout(activity);
-        track.setBackground(roundBg(Color.parseColor("#40ffffff"), 0, 4));
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(dp(4), 0, 1f);
-        tLp.topMargin = dp(6);
-        tLp.bottomMargin = dp(6);
+        track.setBackground(roundBg(Color.parseColor("#33ffffff"), 0, 5));
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(dp(5), 0, 1f);
+        tLp.topMargin = dp(8);
+        tLp.bottomMargin = dp(8);
 
+        int fillColor = isLeft ? Color.parseColor("#38BDF8") : Color.parseColor("#FBBF24");
         View fill = new View(activity);
-        fill.setBackground(roundBg(Color.parseColor("#38bdf8"), 0, 4));
+        fill.setBackground(roundBg(fillColor, 0, 5));
         track.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.BOTTOM));
         box.addView(track, tLp);
 
         ImageView icon = new ImageView(activity);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(Color.WHITE);
-        box.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        icon.setColorFilter(fillColor);
+        box.addView(icon, new LinearLayout.LayoutParams(dp(17), dp(17)));
 
         if (isLeft) {
             leftMeterLabel = valTv;
             leftMeterFill = fill;
+            leftMeterIcon = icon;
         } else {
             rightMeterLabel = valTv;
             rightMeterFill = fill;
@@ -1421,13 +1475,22 @@ public class BitAnimeHybridPlayer {
 
     private void showVerticalMeter(boolean isLeft, float fraction, String label) {
         LinearLayout box = isLeft ? leftMeterBox : rightMeterBox;
+        LinearLayout otherBox = isLeft ? rightMeterBox : leftMeterBox;
         View fill = isLeft ? leftMeterFill : rightMeterFill;
         TextView tv = isLeft ? leftMeterLabel : rightMeterLabel;
         if (box == null || fill == null || tv == null) return;
-        box.setVisibility(View.VISIBLE);
+        if (otherBox != null) otherBox.setVisibility(View.GONE);
+        if (box.getVisibility() != View.VISIBLE) {
+            box.setAlpha(0f);
+            box.setVisibility(View.VISIBLE);
+            box.animate().alpha(1f).setDuration(120).start();
+        }
+        if (isLeft && leftMeterIcon != null) {
+            leftMeterIcon.setImageResource(fraction <= 0.01f ? R.drawable.ic_mx_mute : R.drawable.ic_mx_volume);
+        }
         tv.setText(label);
         ViewGroup.LayoutParams lp = fill.getLayoutParams();
-        lp.height = Math.max(dp(4), Math.round(dp(88) * Math.max(0f, Math.min(1f, fraction))));
+        lp.height = Math.max(dp(5), Math.round(dp(92) * Math.max(0f, Math.min(1f, fraction))));
         fill.setLayoutParams(lp);
         handler.removeCallbacks(hideHudRunnable);
         handler.postDelayed(hideHudRunnable, 1200);
@@ -1538,7 +1601,16 @@ public class BitAnimeHybridPlayer {
                 gestureStartPanX = panX;
                 gestureStartPanY = panY;
                 WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
-                gestureStartBrightness = lp.screenBrightness < 0f ? 0.5f : lp.screenBrightness;
+                if (lp.screenBrightness < 0f) {
+                    float sysB = 0.5f;
+                    try {
+                        int rawB = Settings.System.getInt(activity.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+                        sysB = Math.max(0.05f, Math.min(1.0f, rawB / 255f));
+                    } catch (Exception ignored) {}
+                    gestureStartBrightness = sysB;
+                } else {
+                    gestureStartBrightness = lp.screenBrightness;
+                }
                 if (audioManager != null) {
                     int maxV = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
                     int curV = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
@@ -2573,7 +2645,8 @@ public class BitAnimeHybridPlayer {
         if (miniProgressFill != null) {
             if (viewMode == VIEW_MINIMIZED && lastKnownDur > 0 && rootView != null && rootView.getWidth() > 0) {
                 miniProgressFill.setVisibility(View.VISIBLE);
-                int targetW = (int) Math.round(rootView.getWidth() * Math.min(1.0, Math.max(0.0, (double) lastKnownPos / lastKnownDur)));
+                int availW = Math.max(0, rootView.getWidth() - dp(36));
+                int targetW = (int) Math.round(availW * Math.min(1.0, Math.max(0.0, (double) lastKnownPos / lastKnownDur)));
                 ViewGroup.LayoutParams mplp = miniProgressFill.getLayoutParams();
                 if (mplp.width != targetW) {
                     mplp.width = targetW;

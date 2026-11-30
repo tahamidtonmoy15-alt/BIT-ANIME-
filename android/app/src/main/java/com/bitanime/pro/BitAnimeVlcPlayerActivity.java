@@ -15,6 +15,7 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -823,7 +824,11 @@ public class BitAnimeVlcPlayerActivity extends AppCompatActivity {
                     } else {
                         // RIGHT SIDE = Brightness + RIGHT Brightness Meter!
                         WindowManager.LayoutParams lp = getWindow().getAttributes();
-                        float cur = lp.screenBrightness < 0 ? 0.5f : lp.screenBrightness;
+                        float cur = lp.screenBrightness;
+                        if (cur < 0f) {
+                            try { cur = Math.max(0.05f, Math.min(1.0f, Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)); }
+                            catch (Exception ignored) { cur = 0.5f; }
+                        }
                         float next = Math.max(0.05f, Math.min(1.0f, cur + delta * 1.35f));
                         lp.screenBrightness = next;
                         getWindow().setAttributes(lp);

@@ -163,23 +163,23 @@ public class MainActivity extends AppCompatActivity {
                                 if (curParent != null) curParent.removeView(nativePlayerHost);
                                 FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
-                                        Math.round(60 * density),
+                                        Math.round(62 * density),
                                         Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
                                 );
                                 int sideM = Math.round(14 * density);
                                 flp.leftMargin = sideM;
                                 flp.rightMargin = sideM;
-                                flp.bottomMargin = Math.round(80 * density);
+                                flp.bottomMargin = Math.round(82 * density);
                                 rootFrame.addView(nativePlayerHost, flp);
                             } else {
                                 FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) nativePlayerHost.getLayoutParams();
                                 flp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                                flp.height = Math.round(60 * density);
+                                flp.height = Math.round(62 * density);
                                 flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                                 int sideM = Math.round(14 * density);
                                 flp.leftMargin = sideM;
                                 flp.rightMargin = sideM;
-                                flp.bottomMargin = Math.round(80 * density);
+                                flp.bottomMargin = Math.round(82 * density);
                                 nativePlayerHost.setLayoutParams(flp);
                             }
                             nativePlayerHost.setBackgroundColor(Color.TRANSPARENT);
