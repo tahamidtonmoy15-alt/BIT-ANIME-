@@ -42,9 +42,9 @@ jobs:
           test -f android/build.gradle
           test -f android/app/build.gradle
           test -f android/app/src/main/AndroidManifest.xml
-          grep -Eq 'applicationId "com\\.bitanime\\.pro"' android/app/build.gradle
+          grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           grep -Eq 'versionCode[[:space:]]+88' android/app/build.gradle
-          grep -Eq 'versionName[[:space:]]+"84\\.0"' android/app/build.gradle
+          grep -Fq 'versionName "84.0"' android/app/build.gradle
           echo "Verified BitAnime v84.0 (versionCode 88)."
 
       - name: Build Debug APK
