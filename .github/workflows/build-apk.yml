@@ -72,17 +72,23 @@ jobs:
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p signing
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > signing/bitanime-release.keystore
             test -s signing/bitanime-release.keystore
             echo "release_signing=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No signing key configured; building Debug APK only."
+          elif [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+            echo "Release secrets not configured; building Debug APK only."
             echo "release_signing=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release secrets are incomplete; configure all four or leave all four empty." >&2
+            exit 1
           fi
 
       - name: Build Debug APK
