@@ -1,20 +1,18 @@
-# BitAnime Pro v85.0 — Android APK Build
+# BitAnime Pro v85.0 — Safe Android Build Package
 
-The repository workflow is prepared for the v85.0 safe Android source package.
-
-## Required upload
-Upload **BitAnime_Pro_v85_0_GitHub_Build_Safe.zip** to the repository root on the `main` branch. A push of that ZIP automatically starts the v85.0 Android build.
-
-## APK artifact
-Open **Actions → Build BitAnime Pro v85.0 Android APK**, then open the completed run and download **BitAnime-Pro-v85.0-APK** from Artifacts.
+This package contains the v85.0 Android Gradle source only. Signing keystores, Base64 signing exports, and password files have been intentionally excluded because the target GitHub repository is public.
 
 ## App metadata
-- Application ID: `com.bitanime.pro`
-- Version name: `85.0`
+- Package: `com.bitanime.pro`
+- Version: `85.0`
 - Version code: `89`
 - Compile / target SDK: `35`
 - Minimum SDK: `23`
-- Java 17, Gradle 8.11.1, LibVLC 3.6.0, Media3 ExoPlayer 1.4.1
+- Java: `17`
+- Gradle: `8.11.1`
 
-## Signing and privacy
-The safe ZIP intentionally excludes the release keystore and password files. This repository is public; never upload the original signing folder or plaintext signing credentials. The workflow creates a Debug APK. An in-place update of an existing installation requires an APK signed with the same certificate as the installed app.
+## Build
+Upload this ZIP file to the root of the connected `BIT-ANIME-` repository. The repository workflow will extract the Android source and build a Debug APK artifact.
+
+## Signing note
+The Debug APK is not guaranteed to update an app installed with a different signing certificate. For in-place updates, configure the same permanent release key as GitHub Actions secrets in the repository settings. Do not upload the original signing files to a public repository.
