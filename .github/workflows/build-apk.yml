@@ -5,7 +5,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v85_0_GitHub_Build_Safe.zip'
+      - 'BitAnime_Pro_v85_0_GitHub_Build_Safe*.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -38,8 +38,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="BitAnime_Pro_v85_0_GitHub_Build_Safe.zip"
-          test -s "$ZIP_PATH"
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v85_0_GitHub_Build_Safe*.zip' -print -quit)"
+          if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
+            echo "No v85 safe build ZIP found in repository root."
+            ls -la
+            exit 1
+          fi
+          echo "Using source archive: $ZIP_PATH"
           if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
             echo "Signing files must not be committed to this public repository."
             exit 1
