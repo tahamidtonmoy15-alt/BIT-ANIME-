@@ -1,12 +1,11 @@
-name: Build BitAnime Pro v87.0 Android APK
+name: Build BitAnime Pro v88.0 Android APK
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v87_0_GitHub_Build_Safe*.zip'
-      - '.github/workflows/build-apk.yml'
+      - 'BitAnime_Pro_v88_0_GitHub_Build_Safe*.zip'
 
 permissions:
   contents: read
@@ -34,35 +33,38 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract and verify safe v87 source
+      - name: Extract and verify v88 source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v87_0_GitHub_Build_Safe*.zip' -print -quit)"
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v88_0_GitHub_Build_Safe*.zip' -print -quit)"
           if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
-            echo "No v87 safe source ZIP found in repository root."
+            echo "No v88 safe source ZIP found in repository root."
             ls -la
             exit 1
           fi
-          if unzip -Z1 "$ZIP_PATH" | grep -q '^signing/'; then
-            echo "Signing material must not be included in the public source ZIP."
+          if unzip -Z1 "$ZIP_PATH" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
+            echo "A signing key must not be stored in this public source archive."
             exit 1
           fi
-          rm -rf /tmp/bitanime-v87-source android signing
-          mkdir -p /tmp/bitanime-v87-source
-          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v87-source
-          test -s /tmp/bitanime-v87-source/android/app/build.gradle
-          cp -a /tmp/bitanime-v87-source/android ./android
+          rm -rf /tmp/bitanime-v88-source android signing
+          mkdir -p /tmp/bitanime-v88-source
+          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v88-source
+          test -s /tmp/bitanime-v88-source/android/app/build.gradle
+          cp -a /tmp/bitanime-v88-source/android ./android
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Fq 'versionCode 91' android/app/build.gradle
-          grep -Fq 'versionName "87.0"' android/app/build.gradle
+          grep -Fq 'versionCode 92' android/app/build.gradle
+          grep -Fq 'versionName "88.0"' android/app/build.gradle
           grep -Fq "module: 'kotlin-stdlib-jdk7'" android/app/build.gradle
           grep -Fq "module: 'kotlin-stdlib-jdk8'" android/app/build.gradle
+          grep -Fq 'storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""' android/app/build.gradle
           test -s android/app/src/main/assets/public/index.html
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          echo "Verified BitAnime v87.0 source and build safeguards."
+          grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          grep -Fq 'this.blackScreenWatchdog = () -> {' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
+          echo "Verified BitAnime v88.0 Android source and build safeguards."
 
-      - name: Build and verify Debug APK; optionally build same-key signed Release APK
+      - name: Build Debug APK and optionally build same-key signed Release APK
         shell: bash
         env:
           KEYSTORE_BASE64: \${{ secrets.KEYSTORE_BASE64 }}
@@ -76,37 +78,37 @@ jobs:
           DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$DEBUG_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='91' versionName='87.0'"
-          cp "$DEBUG_APK" dist-apks/BitAnime-Pro-v87.0-Debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='92' versionName='88.0'"
+          cp "$DEBUG_APK" dist-apks/BitAnime-Pro-v88.0-Debug.apk
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+          if [ -n "\${KEYSTORE_BASE64:-}" ] && [ -n "\${KEYSTORE_PASSWORD:-}" ] && [ -n "\${KEY_ALIAS:-}" ] && [ -n "\${KEY_PASSWORD:-}" ]; then
             mkdir -p signing
             if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
               && test -s signing/bitanime-release.keystore \
-              && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+              && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
               chmod 600 signing/bitanime-release.keystore
               gradle -p android assembleRelease --no-daemon --stacktrace
               RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
               test -s "$RELEASE_APK"
               "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$RELEASE_APK"
-              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='91' versionName='87.0'"
-              cp "$RELEASE_APK" dist-apks/BitAnime-Pro-v87.0-Release-Signed.apk
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='92' versionName='88.0'"
+              cp "$RELEASE_APK" dist-apks/BitAnime-Pro-v88.0-Release-Signed.apk
             else
-              echo "::warning::Release signing secrets are invalid or do not decode to a usable keystore. Keeping the verified Debug APK."
+              echo "::warning::Release signing secrets are invalid. The verified Debug APK will still be uploaded."
             fi
             rm -f signing/bitanime-release.keystore
             rmdir signing 2>/dev/null || true
           else
-            echo "Release signing secrets are incomplete or absent; uploading the verified Debug APK only."
+            echo "Release signing secrets are incomplete or absent; uploading Debug APK only."
           fi
 
           sha256sum dist-apks/*.apk
           ls -lh dist-apks/
 
-      - name: Upload BitAnime Pro v87.0 APKs
+      - name: Upload BitAnime Pro v88.0 APKs
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v87.0-APKs
+          name: BitAnime-Pro-v88.0-APKs
           path: dist-apks/*.apk
           if-no-files-found: error
           retention-days: 14
