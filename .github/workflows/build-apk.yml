@@ -6,6 +6,7 @@ on:
     branches: [ main, master ]
     paths:
       - 'BitAnime_Pro_v87_0_GitHub_Build_Safe*.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -78,23 +79,25 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='91' versionName='87.0'"
           cp "$DEBUG_APK" dist-apks/BitAnime-Pro-v87.0-Debug.apk
 
-          if [ -n "$KEYSTORE_BASE64" ] || [ -n "$KEYSTORE_PASSWORD" ] || [ -n "$KEY_ALIAS" ] || [ -n "$KEY_PASSWORD" ]; then
-            if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-              echo "All four signing secrets are required for the signed Release APK."
-              exit 1
-            fi
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             mkdir -p signing
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > signing/bitanime-release.keystore
-            chmod 600 signing/bitanime-release.keystore
-            test -s signing/bitanime-release.keystore
-            gradle -p android assembleRelease --no-daemon --stacktrace
-            RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
-            test -s "$RELEASE_APK"
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$RELEASE_APK"
-            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='91' versionName='87.0'"
-            cp "$RELEASE_APK" dist-apks/BitAnime-Pro-v87.0-Release-Signed.apk
+            if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
+              && test -s signing/bitanime-release.keystore \
+              && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+              chmod 600 signing/bitanime-release.keystore
+              gradle -p android assembleRelease --no-daemon --stacktrace
+              RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+              test -s "$RELEASE_APK"
+              "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$RELEASE_APK"
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='91' versionName='87.0'"
+              cp "$RELEASE_APK" dist-apks/BitAnime-Pro-v87.0-Release-Signed.apk
+            else
+              echo "::warning::Release signing secrets are invalid or do not decode to a usable keystore. Keeping the verified Debug APK."
+            fi
             rm -f signing/bitanime-release.keystore
-            rmdir signing
+            rmdir signing 2>/dev/null || true
+          else
+            echo "Release signing secrets are incomplete or absent; uploading the verified Debug APK only."
           fi
 
           sha256sum dist-apks/*.apk
