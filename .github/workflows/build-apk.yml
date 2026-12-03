@@ -1,11 +1,20 @@
-name: Build BitAnime Pro v89.0 Android APK
+name: Build & Publish BitAnime Pro v106.0 Android APK + OTA Release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish signed Release APK + latest.json to GitHub Releases'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
   push:
     branches: [ main, master ]
     paths:
-      - 'BitAnime_Pro_v89_0_GitHub_Build_Safe_Fixed*.zip'
+      - 'BITANIME_v106*.zip'
 
 permissions:
   contents: read
@@ -13,6 +22,10 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    outputs:
+      has_release_apk: ${{ steps.build.outputs.has_release_apk }}
+      version_name: ${{ steps.build.outputs.version_name }}
+      version_code: ${{ steps.build.outputs.version_code }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,80 +46,192 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Extract and verify fixed v89 source
+      - name: Prepare, sanitize & verify v106.0 source
+        id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BitAnime_Pro_v89_0_GitHub_Build_Safe_Fixed*.zip' -print -quit)"
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v106*.zip' -print -quit)"
           if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
-            echo "No fixed v89 source ZIP found in repository root."
-            ls -la
+            echo "::error::Upload BITANIME_v106*.zip to the repository root first."
             exit 1
           fi
           if unzip -Z1 "$ZIP_PATH" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
-            echo "Signing material must not be included in this public source archive."
+            echo "::error::Source archive must not contain private signing material."
             exit 1
           fi
-          rm -rf /tmp/bitanime-v89-source android signing
-          mkdir -p /tmp/bitanime-v89-source
-          unzip -q "$ZIP_PATH" -d /tmp/bitanime-v89-source
-          test -s /tmp/bitanime-v89-source/android/app/build.gradle
-          cp -a /tmp/bitanime-v89-source/android ./android
-          grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
-          grep -Fq 'versionCode 93' android/app/build.gradle
-          grep -Fq 'versionName "89.0"' android/app/build.gradle
-          grep -Fq "module: 'kotlin-stdlib-jdk7'" android/app/build.gradle
-          grep -Fq "module: 'kotlin-stdlib-jdk8'" android/app/build.gradle
+          rm -rf /tmp/bitanime-source android signing
+          mkdir -p /tmp/bitanime-source
+          unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
+          cp -a /tmp/bitanime-source/android ./android
+          if [ -d /tmp/bitanime-source/docs ]; then
+            mkdir -p ./docs
+            cp -a /tmp/bitanime-source/docs/. ./docs/
+          fi
+          if [ -d "signing" ] || find android -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' \) | grep -q .; then
+            echo "::error::Private keystore material found in source tree!"
+            exit 1
+          fi
           ! grep -R -q 'BitAnimePro2026!' android
+          test -s android/app/build.gradle
+          grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
+          VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          test "$VERSION_CODE" = "106"
+          test "$VERSION_NAME" = "106.0"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
+          grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
+          grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          grep -Fq 'this.blackScreenWatchdog = () -> {' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          echo "Verified BitAnime v89.0 source, Java watchdog fix and build safeguards."
+          echo "Verified BitAnime Pro v106.0 (Build 106)."
 
-      - name: Build Debug APK and optionally build same-key signed Release APK
+      - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
+        id: build
         shell: bash
         env:
+          BITANIME_OTA_REPO: ${{ github.repository }}
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p dist-apks
+          mkdir -p dist-apks dist-ota
+          VERSION_NAME="${{ steps.verify_src.outputs.version_name }}"
+          VERSION_CODE="${{ steps.verify_src.outputs.version_code }}"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
           gradle -p android assembleDebug --no-daemon --stacktrace
           DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$DEBUG_APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$DEBUG_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='93' versionName='89.0'"
-          cp "$DEBUG_APK" dist-apks/BitAnime-Pro-v89.0-Debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -F "package: name='com.bitanime.pro' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          cp "$DEBUG_APK" "dist-apks/BitAnime-Pro-v$VERSION_NAME-Debug.apk"
 
+          IS_TAG_RELEASE=false
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] || [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
+            IS_TAG_RELEASE=true
+          fi
+          HAS_RELEASE=false
+          SIGNING_READY=false
           if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
             mkdir -p signing
             if printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > signing/bitanime-release.keystore 2>/dev/null \
               && test -s signing/bitanime-release.keystore \
               && keytool -list -keystore signing/bitanime-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
               chmod 600 signing/bitanime-release.keystore
-              gradle -p android assembleRelease --no-daemon --stacktrace
-              RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
-              test -s "$RELEASE_APK"
-              "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$RELEASE_APK"
-              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='93' versionName='89.0'"
-              cp "$RELEASE_APK" dist-apks/BitAnime-Pro-v89.0-Release-Signed.apk
+              SIGNING_READY=true
             else
-              echo "::warning::Release signing secrets are invalid; verified Debug APK will still be uploaded."
+              echo "::error::Release signing secrets are invalid."
+              rm -f signing/bitanime-release.keystore
             fi
+          fi
+
+          if [ "$SIGNING_READY" = "true" ]; then
+            gradle -p android assembleRelease --no-daemon --stacktrace
+            RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+            test -s "$RELEASE_APK"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -F "package: name='com.bitanime.pro' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+            ASSET_NAME="BitAnime-Pro-v$VERSION_NAME-Release-Signed.apk"
+            cp "$RELEASE_APK" "dist-apks/$ASSET_NAME"
+            cp "$RELEASE_APK" "dist-ota/$ASSET_NAME"
+            APK_SHA256="$(sha256sum "dist-ota/$ASSET_NAME" | awk '{print $1}')"
+            APK_BYTES="$(stat -c%s "dist-ota/$ASSET_NAME")"
+            PUBLISHED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+            TAG_NAME="v$VERSION_NAME"
+            APK_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG_NAME/$ASSET_NAME"
+            cat > dist-ota/latest.json <<EOF
+          {
+            "versionName": "$VERSION_NAME",
+            "versionCode": $VERSION_CODE,
+            "apkAssetName": "$ASSET_NAME",
+            "apkUrl": "$APK_URL",
+            "apkSizeBytes": $APK_BYTES,
+            "sha256": "$APK_SHA256",
+            "releaseNotes": [
+              "Premium mobile-first home spotlight and compact controls",
+              "Season and Watch Order poster de-duplication",
+              "Episode-specific stills or unique 16:9 fallback tiles",
+              "Refined Anime Details layout and responsive mobile controls",
+              "Hardened native OTA updater with SHA-256 and signing verification"
+            ],
+            "minimumSupportedVersionCode": 93,
+            "mandatory": false,
+            "publishedAt": "$PUBLISHED_AT"
+          }
+          EOF
+            (cd dist-ota && sha256sum "$ASSET_NAME" latest.json > SHA256SUMS.txt)
+            HAS_RELEASE=true
             rm -f signing/bitanime-release.keystore
             rmdir signing 2>/dev/null || true
           else
-            echo "Release signing secrets are incomplete or absent; uploading Debug APK only."
+            echo "::warning::No verified Release signing key found. Debug APK will still be published as an Actions artifact."
+            if [ "$IS_TAG_RELEASE" = "true" ]; then
+              echo "::error::Cannot publish OTA Release without a verified Release signing key."
+              exit 1
+            fi
           fi
 
-          sha256sum dist-apks/*.apk
-          ls -lh dist-apks/
+          echo "has_release_apk=$HAS_RELEASE" >> "$GITHUB_OUTPUT"
+          sha256sum dist-apks/*.apk > dist-apks/SHA256SUMS.txt
+          cat dist-apks/SHA256SUMS.txt
 
-      - name: Upload BitAnime Pro v89.0 APKs
+      - name: Upload CI Build Artifacts (Debug + Optional Signed Release)
         uses: actions/upload-artifact@v4
         with:
-          name: BitAnime-Pro-v89.0-APKs
-          path: dist-apks/*.apk
+          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-APKs
+          path: dist-apks/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload OTA Release Staging Bundle
+        if: steps.build.outputs.has_release_apk == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitAnime-Pro-v${{ steps.build.outputs.version_name }}-OTA-Bundle
+          path: dist-ota/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    needs: build-apk
+    if: >-
+      needs.build-apk.outputs.has_release_apk == 'true' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Download verified OTA Release Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: BitAnime-Pro-v${{ needs.build-apk.outputs.version_name }}-OTA-Bundle
+          path: dist-ota
+      - name: Verify SHA-256 before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist-ota && sha256sum -c SHA256SUMS.txt)
+      - name: Publish GitHub Release (Signed APK + latest.json + SHA256SUMS)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v${{ needs.build-apk.outputs.version_name }}"
+          NOTES_FILE="docs/V106_CHANGELOG.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-ota/* --clobber
+          else
+            if [ -f "$NOTES_FILE" ]; then
+              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" dist-ota/* --title "BitAnime Pro v${{ needs.build-apk.outputs.version_name }} (Build ${{ needs.build-apk.outputs.version_code }})" --generate-notes
+            fi
+          fi
