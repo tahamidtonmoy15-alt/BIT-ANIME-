@@ -1,0 +1,194 @@
+:root {
+  --v107-bg:#07090d; --v107-line:rgba(255,255,255,.10);
+  --v107-line-strong:rgba(255,255,255,.16); --v107-accent:#e56b89;
+}
+html,body { background-color:var(--v107-bg)!important; color:#f4f5f7; }
+body { -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+
+/* Stable library geometry: remove stagger, bounce and content-visibility pop-in. */
+#animeGrid {
+  display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:start!important; column-gap:12px!important; row-gap:19px!important;
+  contain:layout style!important; min-height:80px;
+}
+#animeGrid>.poster-card,#weeklyGrid>.poster-card {
+  width:100%!important; min-width:0!important; padding:0!important; margin:0!important;
+  animation:none!important; transform:none!important; content-visibility:visible!important;
+  contain:layout style!important; contain-intrinsic-size:auto!important;
+}
+#animeGrid .poster-wrap,#weeklyGrid .poster-wrap {
+  position:relative!important; display:block!important; width:100%!important; height:auto!important;
+  min-height:0!important; aspect-ratio:2/3!important; overflow:hidden!important;
+  border-radius:13px!important; border:1px solid var(--v107-line-strong)!important;
+  background:linear-gradient(145deg,#171b24,#0b0e14)!important;
+  box-shadow:0 8px 22px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.04)!important;
+  transform:none!important; transition:border-color 180ms ease,box-shadow 180ms ease!important;
+  contain:layout paint!important;
+}
+#animeGrid .poster-wrap img,#weeklyGrid .poster-wrap img,
+#animeGrid .v33-poster-shell img,#weeklyGrid .v33-poster-shell img {
+  position:absolute!important; inset:0!important; width:100%!important; height:100%!important;
+  max-width:none!important; object-fit:contain!important; object-position:center!important;
+  background:#0b0e14!important; image-rendering:auto!important; filter:none!important;
+  transform:none!important; animation:none!important; content-visibility:visible!important;
+  backface-visibility:visible!important; -webkit-backface-visibility:visible!important;
+  transition:opacity 220ms ease!important;
+}
+#animeGrid .v33-poster-vignette { opacity:.45!important; }
+#animeGrid .poster-card>.mt-2,#weeklyGrid .poster-card>.mt-2 {
+  padding:0 2px!important; margin-top:9px!important;
+}
+#animeGrid .poster-card h3,#weeklyGrid .poster-card h3 {
+  color:#f1f2f5!important; font-size:12.5px!important; font-weight:650!important;
+  letter-spacing:-.018em!important; line-height:1.32!important;
+}
+#animeGrid .poster-card .font-mono-tech,#weeklyGrid .poster-card .font-mono-tech {
+  color:#9299a8!important; font-size:9.5px!important;
+}
+#animeGrid .editorial-quick-btn {
+  border-radius:999px!important; border:1px solid rgba(255,255,255,.20)!important;
+  background:rgba(8,10,15,.84)!important; color:#f5f6f8!important;
+  box-shadow:0 4px 12px rgba(0,0,0,.28)!important;
+}
+@media(hover:hover) {
+  #animeGrid .poster-card:hover .poster-wrap,#weeklyGrid .poster-card:hover .poster-wrap {
+    transform:none!important; border-color:rgba(229,107,137,.5)!important;
+    box-shadow:0 10px 25px rgba(0,0,0,.42),0 0 0 1px rgba(229,107,137,.10)!important;
+  }
+  #animeGrid .poster-card:hover .poster-wrap img,#weeklyGrid .poster-card:hover .poster-wrap img {
+    transform:none!important;
+  }
+}
+#animeGrid .poster-card:active .poster-wrap,#weeklyGrid .poster-card:active .poster-wrap {
+  transform:none!important;
+}
+
+/* Featured shelves share the same calm frame and never zoom on scroll. */
+#trendingShowcaseStrip,#topRatedShowcaseStrip {
+  align-items:flex-start!important; gap:12px!important; scroll-snap-type:x proximity;
+  -webkit-overflow-scrolling:touch;
+}
+.showcase-card,.v33-gallery-card {
+  flex:0 0 auto!important; padding:0!important; margin:0!important;
+  animation:none!important; transform:none!important; contain:layout style!important;
+  scroll-snap-align:start;
+}
+.showcase-card .editorial-poster-frame,.showcase-card .showcase-poster-frame,
+.v33-gallery-card .editorial-poster-frame {
+  aspect-ratio:2/3!important; overflow:hidden!important; border-radius:13px!important;
+  border:1px solid var(--v107-line-strong)!important; background:#0b0e14!important;
+  box-shadow:0 8px 22px rgba(0,0,0,.34)!important; transform:none!important;
+}
+.showcase-card .editorial-poster-frame img,.showcase-card .showcase-poster-frame img,
+.v33-gallery-card .editorial-poster-frame img {
+  width:100%!important; height:100%!important; object-fit:contain!important;
+  object-position:center!important; background:#0b0e14!important;
+  transform:none!important; animation:none!important; content-visibility:visible!important;
+}
+.showcase-card:hover .editorial-poster-frame,.showcase-card:hover .showcase-poster-frame,
+.v33-gallery-card:hover .editorial-poster-frame { transform:none!important; }
+
+/* Premium library toolbar, without changing navigation or app structure. */
+#libraryToolbar {
+  padding:12px!important; border-radius:17px!important; border:1px solid var(--v107-line)!important;
+  background:linear-gradient(145deg,rgba(22,25,34,.96),rgba(11,13,19,.94))!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.035)!important;
+  gap:12px!important;
+}
+#toolbarHeadingTitle { color:#f1f3f6!important; letter-spacing:-.025em!important; }
+#visibleCountBadge { color:#9aa2b0!important; }
+#statusFilterRow,#v87MyListTabs {
+  border:1px solid rgba(255,255,255,.075)!important; border-radius:999px!important;
+  padding:3px!important; background:rgba(4,6,10,.54)!important; gap:2px!important;
+}
+#statusFilterRow .status-chip,#v87MyListTabs .v87-mylist-chip {
+  min-height:30px!important; border-radius:999px!important; padding:5px 11px!important;
+  font-size:10.5px!important; transition:background-color 160ms ease,color 160ms ease!important;
+}
+#librarySortSelect {
+  min-height:36px!important; border:1px solid rgba(255,255,255,.12)!important;
+  border-radius:11px!important; background:#11151d!important; padding:0 30px 0 11px!important;
+}
+
+/* Quiet launch animation: static mark, soft fade, one slow progress line. */
+#v62BootLoader.v87-premium-splash {
+  background:radial-gradient(ellipse at 50% 42%,#111722 0%,#090b10 52%,#06070a 100%)!important;
+  transition:opacity 280ms ease!important; transform:none!important;
+}
+#v62BootLoader.v87-premium-splash.is-done { opacity:0!important; transform:none!important; }
+#v62BootLoader .v87-sp-center { gap:12px!important; animation:none!important; }
+#v62BootLoader .v87-sp-logo-shell { width:58px!important; height:58px!important; }
+#v62BootLoader .v87-sp-emblem {
+  width:56px!important; height:56px!important; border-radius:14px!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.12)!important;
+}
+#v62BootLoader .v87-sp-emblem svg { width:56px!important; height:56px!important; }
+#v62BootLoader .v87-sp-glow,#v62BootLoader .v87-sp-sheen { display:none!important; animation:none!important; }
+#v62BootLoader .v87-sp-brand { font-size:18px!important; letter-spacing:-.035em!important; }
+#v62BootLoader .v87-sp-brand span { color:#ef7895!important; }
+#v62BootLoader .v87-sp-bar { width:112px!important; height:2px!important; background:rgba(255,255,255,.12)!important; }
+#v62BootLoader .v87-sp-bar i {
+  width:34%!important; background:linear-gradient(90deg,#bd375b,#f18aa2)!important;
+  animation:v107QuietLoad 1.45s cubic-bezier(.4,0,.2,1) infinite!important;
+}
+#v62BootLoader .v87-sp-studio {
+  background:none!important; color:rgba(190,198,211,.64)!important;
+  -webkit-text-fill-color:currentColor!important; letter-spacing:.16em!important;
+}
+@keyframes v107QuietLoad {
+  0% { transform:translateX(-115%); } 100% { transform:translateX(410%); }
+}
+
+/* One-time image settle only; remove looping shimmer across the poster library. */
+#animeGrid .poster-wrap img,#trendingShowcaseStrip img,.showcase-card img,#seasonTabs img { opacity:.97; }
+#animeGrid .poster-wrap img.v107-image-settled,#trendingShowcaseStrip img.v107-image-settled,
+.showcase-card img.v107-image-settled,#seasonTabs img.v107-image-settled { opacity:1; }
+.poster-wrap img.is-poster-loading,.v33-poster-shell img.is-poster-loading {
+  animation:none!important; background:linear-gradient(145deg,#111722,#0b0e14)!important;
+  background-size:auto!important;
+}
+
+/* Buffering: compact double ring and translucent cue, not a blocking flash. */
+#ytVideoStage .bitanime-player-loading {
+  background:rgba(4,6,10,.22)!important; backdrop-filter:blur(1.5px)!important;
+  -webkit-backdrop-filter:blur(1.5px)!important; gap:11px!important;
+  font-size:10.5px!important; letter-spacing:.015em!important; color:rgba(245,247,250,.86)!important;
+}
+.bitanime-player-loading-ring {
+  position:relative!important; width:38px!important; height:38px!important;
+  border:2px solid rgba(255,255,255,.13)!important; border-top-color:#e56b89!important;
+  border-right-color:rgba(229,107,137,.58)!important; border-radius:50%!important;
+  box-shadow:0 0 18px rgba(227,75,112,.12)!important;
+  animation:v107BufferSpin 1.05s cubic-bezier(.55,.1,.35,.9) infinite!important;
+}
+.bitanime-player-loading-ring::after {
+  content:""; position:absolute; inset:6px; border:1px solid rgba(255,255,255,.16);
+  border-bottom-color:rgba(229,107,137,.74); border-radius:50%;
+  animation:v107BufferSpin 1.6s linear infinite reverse;
+}
+@keyframes v107BufferSpin { to { transform:rotate(360deg); } }
+#seasonSyncStatus.is-v106-loading::before {
+  width:11px!important; height:11px!important; border-width:1.5px!important;
+  border-color:rgba(255,255,255,.20)!important; border-top-color:#e56b89!important;
+  animation:v107BufferSpin .95s linear infinite!important;
+}
+#syncPostersBtn.v107-is-refreshing svg,#refreshNewsHubBtn.v107-is-refreshing svg,
+#scanNewSeasonsNowBtn.v107-is-refreshing svg { animation:v107BufferSpin .9s linear infinite!important; }
+#syncPostersBtn.v107-is-refreshing,#refreshNewsHubBtn.v107-is-refreshing,
+#scanNewSeasonsNowBtn.v107-is-refreshing { border-color:rgba(229,107,137,.38)!important; }
+
+@media(min-width:640px) { #animeGrid { grid-template-columns:repeat(3,minmax(0,1fr))!important; gap:16px!important; } }
+@media(min-width:768px) { #animeGrid { grid-template-columns:repeat(4,minmax(0,1fr))!important; } }
+@media(min-width:1024px) { #animeGrid { grid-template-columns:repeat(5,minmax(0,1fr))!important; gap:18px!important; } }
+@media(min-width:1280px) { #animeGrid { grid-template-columns:repeat(6,minmax(0,1fr))!important; } }
+@media(max-width:380px) {
+  #animeGrid { column-gap:9px!important; row-gap:16px!important; }
+  #animeGrid .poster-wrap { border-radius:11px!important; }
+  #libraryToolbar { padding:10px!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #v62BootLoader *,#ytVideoStage .bitanime-player-loading-ring,
+  #ytVideoStage .bitanime-player-loading-ring::after,
+  #seasonSyncStatus.is-v106-loading::before { animation:none!important; }
+  #animeGrid *,#trendingShowcaseStrip * { transition-duration:.01ms!important; }
+}
