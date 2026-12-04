@@ -244,32 +244,26 @@ if old_score in html:
     html = html.replace(old_score, new_score, 1)
 elif "ratio < 0.80" not in html:
     print("Source variant: root candidate scorer retained; final root gate remains active.")
-# Select only a strongly identified root title; popularity is never sufficient.
-root_pick = '''              if (scored.length) bestRoot = scored[0].m;'''
-root_pick_new = '''              if (scored.length) {
-                const qNorm = normalizeTitle(q);
-                const qWordsStrict = qNorm.split(" ").filter(w => w.length >= 2);
-                const strictRoot = scored.find(({m}) => {
-                  const names = [normalizeTitle(m.title?.english || ""), normalizeTitle(m.title?.romaji || "")].filter(Boolean);
-                  if (names.includes(qNorm)) return true;
-                  const nameWords = new Set(names.join(" ").split(" "));
-                  const hits = qWordsStrict.filter(w => nameWords.has(w)).length;
-                  return qWordsStrict.length >= 2 && hits >= Math.ceil(qWordsStrict.length * 0.85);
-                });
-                if (strictRoot) bestRoot = strictRoot.m;
-              }'''
-if root_pick not in html:
-    root_pick_re = re.compile(r'(?m)^([ \t]*)if\s*\(scored\.length\)\s*bestRoot\s*=\s*scored\[0\]\.m;')
-    m = root_pick_re.search(html)
-    if not m:
-        raise SystemExit("Strict watch-order root candidate assignment not found")
-    indent = m.group(1)
-    replacement = root_pick_new.replace("              ", indent)
-    html = html[:m.start()] + replacement + html[m.end():]
-else:
-    html = html.replace(root_pick, root_pick_new, 1)
-
-
+# Validate watch-order root against the selected anime title/aliases before accepting the graph.
+root_text_marker = 'const _woText = woEntries.map(x => \`\${x?.label || ""} \${x?.name || ""} \${x?.romaji || ""}\`).join(" ").toLowerCase();'
+if root_text_marker not in html:
+    raise SystemExit("Watch-order root validation insertion point not found")
+root_guard = '''\n          const _woRoot = woEntries[0] || {};
+          const _woRootText = String(_woRoot.label || _woRoot.fullTitle || _woRoot.name || _woRoot.romaji || "");
+          const _woRootNorm = normalizeTitle(_woRootText);
+          const _animeNames = [anime.title || "", anime.romaji || "", anime.englishTitle || ""]
+            .concat(Array.isArray(anime.altTitles) ? anime.altTitles : [])
+            .map(x => normalizeTitle(x)).filter(Boolean);
+          const _animeWordLists = _animeNames.map(x => x.split(" ").filter(w => w.length >= 2));
+          const _rootWordSet = new Set(_woRootNorm.split(" "));
+          const _rootIdentityOk = _animeNames.includes(_woRootNorm) ||
+            _animeWordLists.some(words => words.length >= 2 &&
+              words.filter(w => _rootWordSet.has(w)).length >= Math.ceil(words.length * 0.85));
+          if (!_rootIdentityOk) woEntries = null;'''
+html = html.replace(root_text_marker, root_text_marker + root_guard, 1)
+old_threshold = 'if ((_woHits / _chkTokens.length) < 0.40) {'
+if old_threshold in html:
+    html = html.replace(old_threshold, 'if ((_woHits / _chkTokens.length) < 0.85) {', 1)
 # 11) Clear old watch-order cache and mark the data schema as repaired.
 once('''          if (Number(localStorage.getItem(SCHEMA_KEY) || 0) < 122) {''',
      '''          if (Number(localStorage.getItem(SCHEMA_KEY) || 0) < 124) {''', "poster schema migration")
