@@ -158,8 +158,8 @@ jobs:
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           test "$VERSION_CODE" = "138"
           test "$VERSION_NAME" = "124.1"
-          echo "version_code=\${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "version_name=\${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
           test -s android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
