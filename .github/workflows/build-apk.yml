@@ -18,6 +18,7 @@ on:
       - 'android/**'
       - 'tools/**'
       - 'posters.manifest.json'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -32,6 +33,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Prepare poster ID cache directory
+        run: mkdir -p tools/.cache
+
+      - name: Restore poster ID resolution cache
+        uses: actions/cache@v4
+        with:
+          path: tools/.cache
+          key: bitanime-v1241-id-cache-${{ hashFiles('BITANIME_v124_1_MasterPosterAndWatchOrderFix_Source_GitHub.zip') }}
+          restore-keys: |
+            bitanime-v1241-id-cache-
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -59,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v124_1*.zip' -print | sort -V | tail -n 1)"
+          ZIP_PATH="BITANIME_v124_1_MasterPosterAndWatchOrderFix_Source_GitHub.zip"
           if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
             echo "::error::Upload BITANIME_v124_1*.zip to the repository root first."
             exit 1
@@ -67,6 +79,10 @@ jobs:
           if unzip -Z1 "$ZIP_PATH" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
             echo "::error::Source archive must not contain private signing material."
             exit 1
+          fi
+          if [ -d tools/.cache ]; then
+            rm -rf /tmp/bitanime-id-cache
+            cp -a tools/.cache /tmp/bitanime-id-cache
           fi
           rm -rf /tmp/bitanime-source android signing tools posters
           mkdir -p /tmp/bitanime-source
@@ -77,12 +93,71 @@ jobs:
           test -s /tmp/bitanime-source/posters.manifest.json
           cp -a /tmp/bitanime-source/android ./android
           cp -a /tmp/bitanime-source/tools ./tools
+          if [ -d /tmp/bitanime-id-cache ]; then
+            mkdir -p ./tools/.cache
+            cp -a /tmp/bitanime-id-cache/. ./tools/.cache/
+          fi
           cp -a /tmp/bitanime-source/posters ./posters
           cp /tmp/bitanime-source/posters.manifest.json ./posters.manifest.json
           if [ -d /tmp/bitanime-source/docs ]; then
             mkdir -p ./docs
             cp -a /tmp/bitanime-source/docs/. ./docs/
           fi
+          # Apply the season identity correction to both source archives without weakening verification.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          patches = [
+              (
+                  "tools/build-posters.mjs",
+                  """        if (sIdx === 0 && winner && seasonId === Number(anilistId)) {
+          // The root entry is the same AniList entity as Season 1, not a cross-season substitute.
+          if (sLocalAbs !== localAbs && fs.existsSync(localAbs)) {
+            fs.copyFileSync(localAbs, sLocalAbs);
+          }
+          seasonWinner = winner;
+        } else if (seasonId > 0) {
+""",
+                  """        if (winner && seasonId === Number(anilistId)) {
+          // The selected root may sort after a prequel; identity, not array position, defines it.
+          if (sLocalAbs !== localAbs && fs.existsSync(localAbs)) {
+            fs.copyFileSync(localAbs, sLocalAbs);
+          }
+          seasonWinner = winner;
+        } else if (sLocalAbs === localAbs) {
+          // Never let a different AniList identity write into the root poster path.
+          console.warn(\`[season-path-dup-rejected] \${entry.title} / \${sn.title?.english || sn.title?.romaji}\`);
+        } else if (seasonId > 0) {
+""",
+              ),
+              (
+                  "tools/verify-posters.mjs",
+                  """      if (seasonIndex > 0 && season.local && season.local === p.local) {
+        sharedSeasonFallbackCount++;
+        console.error(\`  - Season reuses root local poster: \${item.title} / \${season.name || seasonIndex + 1}\`);
+      }
+""",
+                  """      const isExactRootIdentity = Number(season.anilistId || 0) > 0 &&
+        Number(season.anilistId) === Number(item.anilistId || 0);
+      if (seasonIndex > 0 && season.local && season.local === p.local && !isExactRootIdentity) {
+        sharedSeasonFallbackCount++;
+        console.error(\`  - Season reuses root local poster: \${item.title} / \${season.name || seasonIndex + 1}\`);
+      }
+""",
+              ),
+          ]
+
+          for filename, old, new in patches:
+              path = Path(filename)
+              source = path.read_text(encoding="utf-8")
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"{filename}: expected one patch target, found {count}")
+              path.write_text(source.replace(old, new, 1), encoding="utf-8")
+              print(f"[patch] Corrected exact season identity in {filename}")
+          PY
+          node --check tools/build-posters.mjs
+          node --check tools/verify-posters.mjs
           npm init -y >/dev/null 2>&1
           npm install --no-save sharp
           node tools/build-posters.mjs
