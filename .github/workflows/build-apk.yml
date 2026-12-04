@@ -51,7 +51,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Prepare, sanitize & verify v122.2 source
+      - name: Prepare, sanitize & verify v122.3 source
         id: verify_src
         shell: bash
         run: |
@@ -75,6 +75,7 @@ jobs:
           cp /tmp/bitanime-source/posters.manifest.json ./posters.manifest.json
           cp /tmp/bitanime-source/ci_v1223_poster_patch.py ./ci_v1223_poster_patch.py
           python3 ci_v1223_poster_patch.py
+          npm init -y >/dev/null 2>&1
           npm install --no-save sharp
           node tools/build-posters.mjs --force
           node tools/verify-posters.mjs
