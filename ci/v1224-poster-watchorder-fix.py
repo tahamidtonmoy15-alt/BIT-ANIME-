@@ -221,13 +221,19 @@ if curated_start >= 0:
     html = html[:curated_start] + html[curated_end:]
 
 # 10) Strict root-title selection; popularity and format must not rescue a weak title match.
-once('''              const exOk = !qToksEx.length || exHits >= Math.min(2, qToksEx.length) || (exHits / qToksEx.length) >= 0.45;
-              if (exOk) bestRoot = mEx;''',
-     '''              const exNorm = normalizeTitle(q);
-              const exactName = normalizeTitle(mEx.title?.english || "") === exNorm ||
-                normalizeTitle(mEx.title?.romaji || "") === exNorm;
-              const exOk = exactName || (qToksEx.length >= 2 && exHits >= Math.ceil(qToksEx.length * 0.85));
-              if (exOk) bestRoot = mEx;''', "strict exact AniList ID title validation")
+exact_block = re.compile(r'(?m)^([ \t]*)const exOk = [^\n]+;\n\1if \(exOk\) bestRoot = mEx;')
+def strict_exact_replace(match):
+    indent = match.group(1)
+    return (
+        indent + 'const exNorm = normalizeTitle(q);\n' +
+        indent + 'const exactName = normalizeTitle(mEx.title?.english || "") === exNorm ||\n' +
+        indent + '  normalizeTitle(mEx.title?.romaji || "") === exNorm;\n' +
+        indent + 'const exOk = exactName || (qToksEx.length >= 2 && exHits >= Math.ceil(qToksEx.length * 0.85));\n' +
+        indent + 'if (exOk) bestRoot = mEx;'
+    )
+html, exact_count = exact_block.subn(strict_exact_replace, html, count=1)
+if exact_count != 1 and "const exactName = normalizeTitle(mEx.title" not in html:
+    raise SystemExit("strict AniList root identity block not found")
 once('''                if (qWords.length >= 3 && ratio < 0.45) return -1;
                 if (qWords.length >= 1 && hits === 0) return -1;
                 return Math.round(ratio * 500) + (isReleasedAnimeNode(m) ? 40 : 0) + (m.format === "TV" ? 20 : 0) + Math.min(15, Math.log10(Math.max(10, Number(m.popularity) || 10)) * 3);''',
