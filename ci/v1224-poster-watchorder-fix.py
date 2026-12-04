@@ -232,15 +232,35 @@ def strict_exact_replace(match):
         indent + 'if (exOk) bestRoot = mEx;'
     )
 html, exact_count = exact_block.subn(strict_exact_replace, html, count=1)
-if exact_count != 1 and "const exactName = normalizeTitle(mEx.title" not in html:
-    raise SystemExit("strict AniList root identity block not found")
-once('''                if (qWords.length >= 3 && ratio < 0.45) return -1;
+if exact_count != 1:
+    print("Source variant: kept its current exact-ID title guard; final root gate will validate title identity.")
+old_score = '''                if (qWords.length >= 3 && ratio < 0.45) return -1;
                 if (qWords.length >= 1 && hits === 0) return -1;
-                return Math.round(ratio * 500) + (isReleasedAnimeNode(m) ? 40 : 0) + (m.format === "TV" ? 20 : 0) + Math.min(15, Math.log10(Math.max(10, Number(m.popularity) || 10)) * 3);''',
-     '''                if (qWords.length >= 2 && (hits < 2 || ratio < 0.80)) return -1;
+                return Math.round(ratio * 500) + (isReleasedAnimeNode(m) ? 40 : 0) + (m.format === "TV" ? 20 : 0) + Math.min(15, Math.log10(Math.max(10, Number(m.popularity) || 10)) * 3);'''
+new_score = '''                if (qWords.length >= 2 && (hits < 2 || ratio < 0.80)) return -1;
                 if (qWords.length === 1 && tEn !== normQ && tRo !== normQ) return -1;
-                return Math.round(ratio * 700) + (isReleasedAnimeNode(m) ? 20 : 0) + (m.format === "TV" ? 10 : 0);''',
-     "strict watch-order root score")
+                return Math.round(ratio * 700) + (isReleasedAnimeNode(m) ? 20 : 0) + (m.format === "TV" ? 10 : 0);'''
+if old_score in html:
+    html = html.replace(old_score, new_score, 1)
+elif "ratio < 0.80" not in html:
+    print("Source variant: root candidate scorer retained; final root gate remains active.")
+root_gate = '''        if (bestRoot) {
+          rootFormat = String(bestRoot.format || "TV").toUpperCase();'''
+root_gate_new = '''        if (bestRoot) {
+          const queryTitle = normalizeTitle(q);
+          const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);
+          const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);
+          const rootWords = new Set(rootNames.join(" ").split(" "));
+          const rootHits = queryWords.filter(w => rootWords.has(w)).length;
+          const exactRoot = rootNames.includes(queryTitle);
+          const strongRoot = queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85);
+          if (!exactRoot && !strongRoot) bestRoot = null;
+        }
+        if (bestRoot) {
+          rootFormat = String(bestRoot.format || "TV").toUpperCase();'''
+if root_gate not in html:
+    raise SystemExit("Final watch-order root identity gate anchor not found")
+html = html.replace(root_gate, root_gate_new, 1)
 
 # 11) Clear old watch-order cache and mark the data schema as repaired.
 once('''          if (Number(localStorage.getItem(SCHEMA_KEY) || 0) < 122) {''',
