@@ -1,4 +1,4 @@
-name: Inspect BitAnime optimized poster source
+name: Validate BitAnime workflow YAML
 on:
   push:
     branches: [ main ]
@@ -7,25 +7,14 @@ on:
 permissions:
   contents: read
 jobs:
-  extract-source:
+  yaml-check:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Extract optimized source files
+      - uses: actions/checkout@v4
+      - name: Parse the build workflow YAML
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="BITANIME_v124_1_FastBuild_Optimized.zip"
-          test -s "$ZIP_PATH"
-          mkdir -p inspect-source
-          unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
-          cp -a /tmp/bitanime-source/tools inspect-source/
-          cp /tmp/bitanime-source/posters.manifest.json inspect-source/
-          find inspect-source -maxdepth 3 -type f -printf '%p %s bytes\n' | sort
-      - name: Upload inspection bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: bitanime-v1241-fastbuild-source-inspection
-          path: inspect-source/
-          retention-days: 1
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-apk.yml"); puts "YAML syntax: PASS"'
+          echo "Workflow line count: $(wc -l < .github/workflows/build-apk.yml)"
+          sed -n '95,165p' .github/workflows/build-apk.yml
