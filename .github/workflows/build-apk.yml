@@ -79,7 +79,9 @@ jobs:
           npm install --no-save sharp
           node tools/build-posters.mjs --force
           node tools/verify-posters.mjs
+          node tools/verify-season-posters.mjs
           mkdir -p android/app/src/main/assets/public/posters
+          cp -f posters.manifest.json android/app/src/main/assets/public/posters.manifest.json
           find posters -maxdepth 1 -type f -name '*.webp' -exec cp -f {} android/app/src/main/assets/public/posters/ \;
           test -s android/app/build.gradle
           test -s android/app/src/main/assets/public/index.html
