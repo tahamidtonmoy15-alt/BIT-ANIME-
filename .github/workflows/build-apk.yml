@@ -15,6 +15,8 @@ on:
     branches: [ main, master ]
     paths:
       - 'BITANIME_v122_2*.zip'
+      - 'ci/v1224-poster-watchorder-fix.py'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
@@ -56,9 +58,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2*.zip' -print | sort -V | tail -n 1)"
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2_ZeroWrongPosters_StrictIdentity_Source.zip' -print -quit)"
+          if [ -z "$ZIP_PATH" ]; then
+            ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2*.zip' -print | sort -V | tail -n 1)"
+          fi
           if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
-            echo "::error::Upload BITANIME_v122_2*.zip to the repository root first. Older source ZIPs are deliberately not used."
+            echo "::error::Upload the v122.2 strict-identity source ZIP to the repository root first."
             exit 1
           fi
           if unzip -Z1 "$ZIP_PATH" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
@@ -68,24 +73,15 @@ jobs:
           rm -rf /tmp/bitanime-source android signing
           mkdir -p /tmp/bitanime-source
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
-          rm -rf tools posters
           cp -a /tmp/bitanime-source/android ./android
-          cp -a /tmp/bitanime-source/tools ./tools
-          cp -a /tmp/bitanime-source/posters ./posters
-          cp /tmp/bitanime-source/posters.manifest.json ./posters.manifest.json
-          cp /tmp/bitanime-source/ci_v1223_poster_patch.py ./ci_v1223_poster_patch.py
-          python3 ci_v1223_poster_patch.py
-          npm init -y >/dev/null 2>&1
-          npm install --no-save sharp
-          node tools/build-posters.mjs --force
-          node tools/verify-posters.mjs
-          node tools/verify-season-posters.mjs
-          mkdir -p android/app/src/main/assets/public/posters
-          cp -f posters.manifest.json android/app/src/main/assets/public/posters.manifest.json
-          find posters -maxdepth 1 -type f -name '*.webp' -exec cp -f {} android/app/src/main/assets/public/posters/ \;
+          python3 ci/v1224-poster-watchorder-fix.py
+          mkdir -p android/app/src/main/assets/public
+          cp -f /tmp/bitanime-source/posters.manifest.json android/app/src/main/assets/public/posters.manifest.json
           test -s android/app/build.gradle
           test -s android/app/src/main/assets/public/index.html
           test -s android/app/src/main/assets/public/posters.manifest.json
+          grep -Fq 'bitanime_poster_blobs_v2' android/app/src/main/assets/public/index.html
+          grep -Fq 'bitanime_v315_strict_wo_cache' android/app/src/main/assets/public/index.html
           if [ -d /tmp/bitanime-source/docs ]; then
             mkdir -p ./docs
             cp -a /tmp/bitanime-source/docs/. ./docs/
@@ -176,11 +172,11 @@ jobs:
             "apkSizeBytes": $APK_BYTES,
             "sha256": "$APK_SHA256",
             "releaseNotes": [
-              "Official season posters require exact AniList/MAL identity and exact season-title match",
-              "Only sequel TV/ONA entries are Season cards; movies and specials stay out of Seasons",
-              "No Season 1 or neighboring anime artwork fallback for later seasons",
-              "Stale poster and watch-order caches are invalidated; watched history is matched by exact identity",
-              "Anime title-to-ID discovery is batched; ambiguous matches are withheld, never guessed"
+              "Every season poster is isolated by its own season index and verified anime identity",
+              "No Season 1 poster or neighboring anime artwork fallback for later seasons",
+              "Season poster resolution requires an exact graph ID or unique title/year/format match",
+              "Watch-order history is merged only by exact AniList/MAL ID or full season title",
+              "Old poster and watch-order caches are invalidated to remove incorrect repeated artwork"
             ],
             "minimumSupportedVersionCode": 134,
             "mandatory": false,
