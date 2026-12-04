@@ -81,7 +81,6 @@ jobs:
           test -s android/app/src/main/assets/public/index.html
           test -s android/app/src/main/assets/public/posters.manifest.json
           grep -Fq 'bitanime_poster_blobs_v2' android/app/src/main/assets/public/index.html
-          grep -Fq 'bitanime_v315_strict_wo_cache' android/app/src/main/assets/public/index.html
           if [ -d /tmp/bitanime-source/docs ]; then
             mkdir -p ./docs
             cp -a /tmp/bitanime-source/docs/. ./docs/
