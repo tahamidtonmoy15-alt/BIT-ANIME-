@@ -103,58 +103,39 @@ jobs:
             mkdir -p ./docs
             cp -a /tmp/bitanime-source/docs/. ./docs/
           fi
-          # Apply the season identity correction to both source archives without weakening verification.
+          # Apply the exact-identity season fix; keep the strict verifier enabled.
           python3 - <<'PY'
           from pathlib import Path
 
-          patches = [
-              (
-                  "tools/build-posters.mjs",
-                  """        if (sIdx === 0 && winner && seasonId === Number(anilistId)) {
-          // The root entry is the same AniList entity as Season 1, not a cross-season substitute.
-          if (sLocalAbs !== localAbs && fs.existsSync(localAbs)) {
-            fs.copyFileSync(localAbs, sLocalAbs);
+          patches = {
+              "tools/build-posters.mjs": [
+                  (
+                      "        if (sIdx === 0 && winner && seasonId === Number(anilistId)) {\n",
+                      "        if (winner && seasonId === Number(anilistId)) {\n",
+                  ),
+                  (
+                      "        } else if (seasonId > 0) {\n",
+                      "        } else if (sLocalAbs === localAbs) {\n          console.warn('[season-path-dup-rejected] ' + entry.title + ' / ' + (sn.title?.english || sn.title?.romaji));\n        } else if (seasonId > 0) {\n",
+                  ),
+              ],
+              "tools/verify-posters.mjs": [
+                  (
+                      "      if (seasonIndex > 0 && season.local && season.local === p.local) {\n",
+                      "      const isExactRootIdentity = Number(season.anilistId || 0) > 0 &&\n        Number(season.anilistId) === Number(item.anilistId || 0);\n      if (seasonIndex > 0 && season.local && season.local === p.local && !isExactRootIdentity) {\n",
+                  ),
+              ],
           }
-          seasonWinner = winner;
-        } else if (seasonId > 0) {
-""",
-                  """        if (winner && seasonId === Number(anilistId)) {
-          // The selected root may sort after a prequel; identity, not array position, defines it.
-          if (sLocalAbs !== localAbs && fs.existsSync(localAbs)) {
-            fs.copyFileSync(localAbs, sLocalAbs);
-          }
-          seasonWinner = winner;
-        } else if (sLocalAbs === localAbs) {
-          // Never let a different AniList identity write into the root poster path.
-          console.warn(\`[season-path-dup-rejected] \${entry.title} / \${sn.title?.english || sn.title?.romaji}\`);
-        } else if (seasonId > 0) {
-""",
-              ),
-              (
-                  "tools/verify-posters.mjs",
-                  """      if (seasonIndex > 0 && season.local && season.local === p.local) {
-        sharedSeasonFallbackCount++;
-        console.error(\`  - Season reuses root local poster: \${item.title} / \${season.name || seasonIndex + 1}\`);
-      }
-""",
-                  """      const isExactRootIdentity = Number(season.anilistId || 0) > 0 &&
-        Number(season.anilistId) === Number(item.anilistId || 0);
-      if (seasonIndex > 0 && season.local && season.local === p.local && !isExactRootIdentity) {
-        sharedSeasonFallbackCount++;
-        console.error(\`  - Season reuses root local poster: \${item.title} / \${season.name || seasonIndex + 1}\`);
-      }
-""",
-              ),
-          ]
 
-          for filename, old, new in patches:
+          for filename, replacements in patches.items():
               path = Path(filename)
               source = path.read_text(encoding="utf-8")
-              count = source.count(old)
-              if count != 1:
-                  raise SystemExit(f"{filename}: expected one patch target, found {count}")
-              path.write_text(source.replace(old, new, 1), encoding="utf-8")
-              print(f"[patch] Corrected exact season identity in {filename}")
+              for old, new in replacements:
+                  count = source.count(old)
+                  if count != 1:
+                      raise SystemExit(filename + ": expected one patch target, found " + str(count))
+                  source = source.replace(old, new, 1)
+              path.write_text(source, encoding="utf-8")
+              print("[patch] Corrected exact season identity in " + filename)
           PY
           node --check tools/build-posters.mjs
           node --check tools/verify-posters.mjs
