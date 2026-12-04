@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v122.3 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v122.4 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -51,7 +51,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Prepare, sanitize & verify v122.3 source
+      - name: Prepare, sanitize & verify v122.4 source
         id: verify_src
         shell: bash
         run: |
@@ -97,8 +97,8 @@ jobs:
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          test "$VERSION_CODE" = "134"
-          test "$VERSION_NAME" = "122.3"
+          test "$VERSION_CODE" = "135"
+          test "$VERSION_NAME" = "122.4"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
@@ -106,7 +106,7 @@ jobs:
           grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          echo "Verified BitAnime Pro v122.3 (Build 134)."
+          echo "Verified BitAnime Pro v122.4 (Build 135)."
 
       - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
         id: build
@@ -174,13 +174,13 @@ jobs:
             "apkSizeBytes": $APK_BYTES,
             "sha256": "$APK_SHA256",
             "releaseNotes": [
-              "Exact title and curated-alias identity required for all automatic poster matches",
-              "Old weak-match poster cache and persisted cross-title poster URLs are discarded",
-              "Cross-anime duplicate URL and image fingerprint checks during poster build",
-              "Verified per-anime and per-season poster assets only; no unrelated poster fallback",
-              "Missing exact matches use their own title-labelled fallback instead of another anime artwork"
+              "Official season posters require exact AniList/MAL identity and exact season-title match",
+              "Only sequel TV/ONA entries are Season cards; movies and specials stay out of Seasons",
+              "No Season 1 or neighboring anime artwork fallback for later seasons",
+              "Stale poster and watch-order caches are invalidated; watched history is matched by exact identity",
+              "Anime title-to-ID discovery is batched; ambiguous matches are withheld, never guessed"
             ],
-            "minimumSupportedVersionCode": 133,
+            "minimumSupportedVersionCode": 134,
             "mandatory": false,
             "publishedAt": "$PUBLISHED_AT"
           }
@@ -245,7 +245,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V122_3_CHANGELOG.md"
+          NOTES_FILE="docs/V122_4_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else
