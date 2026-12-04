@@ -248,13 +248,13 @@ root_fmt_match = re.search(r'(?m)^([ \t]*)if\s*\(\s*bestRoot\s*\)\s*\{\s*\n([ \t
 if root_fmt_match:
     outer_indent = root_fmt_match.group(1)
     gate = (
-        outer_indent + 'if (bestRoot && (() => {\\n' +
-        outer_indent + '  const queryTitle = normalizeTitle(q);\\n' +
-        outer_indent + '  const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);\\n' +
-        outer_indent + '  const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);\\n' +
-        outer_indent + '  const rootWords = new Set(rootNames.join(" ").split(" "));\\n' +
-        outer_indent + '  const rootHits = queryWords.filter(w => rootWords.has(w)).length;\\n' +
-        outer_indent + '  return rootNames.includes(queryTitle) || (queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85));\\n' +
+        outer_indent + 'if (bestRoot && (() => {\n' +
+        outer_indent + '  const queryTitle = normalizeTitle(q);\n' +
+        outer_indent + '  const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);\n' +
+        outer_indent + '  const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);\n' +
+        outer_indent + '  const rootWords = new Set(rootNames.join(" ").split(" "));\n' +
+        outer_indent + '  const rootHits = queryWords.filter(w => rootWords.has(w)).length;\n' +
+        outer_indent + '  return rootNames.includes(queryTitle) || (queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85));\n' +
         outer_indent + '})()) {'
     )
     html = html[:root_fmt_match.start()] + gate + html[root_fmt_match.end():]
