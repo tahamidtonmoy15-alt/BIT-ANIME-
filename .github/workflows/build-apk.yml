@@ -57,7 +57,7 @@ jobs:
         id: verify_src
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2_ZeroWrongPosters_StrictIdentity_Source.zip' -print -quit)"
           if [ -z "$ZIP_PATH" ]; then
             ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2*.zip' -print | sort -V | tail -n 1)"
