@@ -244,25 +244,31 @@ if old_score in html:
     html = html.replace(old_score, new_score, 1)
 elif "ratio < 0.80" not in html:
     print("Source variant: root candidate scorer retained; final root gate remains active.")
-root_fmt_match = re.search(r'(?m)^([ \t]*)if\s*\(\s*bestRoot\s*\)\s*\{\s*\n([ \t]*)rootFormat\s*=', html)
-if root_fmt_match:
-    outer_indent = root_fmt_match.group(1)
-    gate = (
-        outer_indent + 'if (bestRoot && (() => {\n' +
-        outer_indent + '  const queryTitle = normalizeTitle(q);\n' +
-        outer_indent + '  const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);\n' +
-        outer_indent + '  const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);\n' +
-        outer_indent + '  const rootWords = new Set(rootNames.join(" ").split(" "));\n' +
-        outer_indent + '  const rootHits = queryWords.filter(w => rootWords.has(w)).length;\n' +
-        outer_indent + '  return rootNames.includes(queryTitle) || (queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85));\n' +
-        outer_indent + '})()) {'
-    )
-    html = html[:root_fmt_match.start()] + gate + html[root_fmt_match.end():]
+# Select only a strongly identified root title; popularity is never sufficient.
+root_pick = '''              if (scored.length) bestRoot = scored[0].m;'''
+root_pick_new = '''              if (scored.length) {
+                const qNorm = normalizeTitle(q);
+                const qWordsStrict = qNorm.split(" ").filter(w => w.length >= 2);
+                const strictRoot = scored.find(({m}) => {
+                  const names = [normalizeTitle(m.title?.english || ""), normalizeTitle(m.title?.romaji || "")].filter(Boolean);
+                  if (names.includes(qNorm)) return true;
+                  const nameWords = new Set(names.join(" ").split(" "));
+                  const hits = qWordsStrict.filter(w => nameWords.has(w)).length;
+                  return qWordsStrict.length >= 2 && hits >= Math.ceil(qWordsStrict.length * 0.85);
+                });
+                if (strictRoot) bestRoot = strictRoot.m;
+              }'''
+if root_pick not in html:
+    root_pick_re = re.compile(r'(?m)^([ \t]*)if\s*\(scored\.length\)\s*bestRoot\s*=\s*scored\[0\]\.m;')
+    m = root_pick_re.search(html)
+    if not m:
+        raise SystemExit("Strict watch-order root candidate assignment not found")
+    indent = m.group(1)
+    replacement = root_pick_new.replace("              ", indent)
+    html = html[:m.start()] + replacement + html[m.end():]
 else:
-    fmt_pos = html.find("rootFormat = String(bestRoot.format")
-    if fmt_pos < 0:
-        raise SystemExit("Watch-order root-format assignment not found after patch")
-    print("Source variant does not have the expected bestRoot block; keeping the existing source guard.")
+    html = html.replace(root_pick, root_pick_new, 1)
+
 
 # 11) Clear old watch-order cache and mark the data schema as repaired.
 once('''          if (Number(localStorage.getItem(SCHEMA_KEY) || 0) < 122) {''',
