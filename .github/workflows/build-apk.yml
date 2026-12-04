@@ -68,6 +68,7 @@ jobs:
           rm -rf /tmp/bitanime-source android signing
           mkdir -p /tmp/bitanime-source
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
+          rm -rf tools posters
           cp -a /tmp/bitanime-source/android ./android
           cp -a /tmp/bitanime-source/tools ./tools
           cp -a /tmp/bitanime-source/posters ./posters
