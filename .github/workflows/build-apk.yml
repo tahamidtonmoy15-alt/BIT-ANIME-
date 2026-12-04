@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v107.0 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v122.2 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -14,11 +14,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - 'BITANIME_v106*.zip'
-      - 'BITANIME_v107*.zip'
-      - 'ci/**'
-      - 'docs/V107_CHANGELOG.md'
-      - '.github/workflows/build-apk.yml'
+      - 'BITANIME_v122_2*.zip'
 
 permissions:
   contents: read
@@ -50,20 +46,14 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Prepare, sanitize & verify v107.0 source
+      - name: Prepare, sanitize & verify v122.2 source
         id: verify_src
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v107*.zip' -print -quit)"
-          if [ -z "$ZIP_PATH" ]; then
-            ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v106_0_Crunchyroll_Hero_WatchOrder_Player_Fixes.zip' -print -quit)"
-          fi
-          if [ -z "$ZIP_PATH" ]; then
-            ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v106*.zip' -print -quit)"
-          fi
+          ZIP_PATH="$(find . -maxdepth 1 -type f -name 'BITANIME_v122_2*.zip' -print | sort -V | tail -n 1)"
           if [ -z "$ZIP_PATH" ] || [ ! -s "$ZIP_PATH" ]; then
-            echo "::error::Upload a BitAnime v106/v107 source ZIP to the repository root first."
+            echo "::error::Upload BITANIME_v122_2*.zip to the repository root first. Older source ZIPs are deliberately not used."
             exit 1
           fi
           if unzip -Z1 "$ZIP_PATH" | grep -Eq '(^|/)(signing/|[^/]+\.(keystore|jks|p12)$)'; then
@@ -74,7 +64,9 @@ jobs:
           mkdir -p /tmp/bitanime-source
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
           cp -a /tmp/bitanime-source/android ./android
-          node ci/v107-premium-patch.js android/app/src/main/assets/public/index.html android/app/build.gradle
+          test -s android/app/build.gradle
+          test -s android/app/src/main/assets/public/index.html
+          test -s android/app/src/main/assets/public/posters.manifest.json
           if [ -d /tmp/bitanime-source/docs ]; then
             mkdir -p ./docs
             cp -a /tmp/bitanime-source/docs/. ./docs/
@@ -88,8 +80,8 @@ jobs:
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          test "$VERSION_CODE" = "107"
-          test "$VERSION_NAME" = "107.0"
+          test "$VERSION_CODE" = "133"
+          test "$VERSION_NAME" = "122.2"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
@@ -97,7 +89,7 @@ jobs:
           grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          echo "Verified BitAnime Pro v107.0 (Build 107)."
+          echo "Verified BitAnime Pro v122.2 (Build 133)."
 
       - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
         id: build
@@ -165,13 +157,13 @@ jobs:
             "apkSizeBytes": $APK_BYTES,
             "sha256": "$APK_SHA256",
             "releaseNotes": [
-              "Refined Obsidian/Cinema UI with a stable, clean poster library",
-              "Natural-fit official poster art with no crop or hover zoom",
-              "Softer launch, poster loading, refresh and video buffering animations",
-              "Preserved episode history, Tick Mode, resume, Auto Next and external player integrations",
-              "No Premium upsell, subscription or locked episodes; existing Free access retained"
+              "Fixed the background poster hydrator startup typo introduced in v122.1",
+              "Fixed Chromium and Android WebView poster blank-paint behavior in scrolled library cards",
+              "Added Romaji/Pinyin title aliases and WebView-safe detail data selection",
+              "Added automatic recovery checks for visible broken poster images",
+              "Retained PosterService cache, poster health diagnostics and manual poster repair"
             ],
-            "minimumSupportedVersionCode": 93,
+            "minimumSupportedVersionCode": 94,
             "mandatory": false,
             "publishedAt": "$PUBLISHED_AT"
           }
@@ -236,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V107_CHANGELOG.md"
+          NOTES_FILE="docs/V122_2_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else
