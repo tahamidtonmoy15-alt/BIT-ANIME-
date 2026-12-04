@@ -1,4 +1,4 @@
-name: Build & Publish BitAnime Pro v122.2 Android APK + OTA Release
+name: Build & Publish BitAnime Pro v122.3 Android APK + OTA Release
 
 on:
   workflow_dispatch:
@@ -36,6 +36,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -64,6 +69,16 @@ jobs:
           mkdir -p /tmp/bitanime-source
           unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
           cp -a /tmp/bitanime-source/android ./android
+          cp -a /tmp/bitanime-source/tools ./tools
+          cp -a /tmp/bitanime-source/posters ./posters
+          cp /tmp/bitanime-source/posters.manifest.json ./posters.manifest.json
+          cp /tmp/bitanime-source/ci_v1223_poster_patch.py ./ci_v1223_poster_patch.py
+          python3 ci_v1223_poster_patch.py
+          npm install --no-save sharp
+          node tools/build-posters.mjs --force
+          node tools/verify-posters.mjs
+          mkdir -p android/app/src/main/assets/public/posters
+          find posters -maxdepth 1 -type f -name '*.webp' -exec cp -f {} android/app/src/main/assets/public/posters/ \;
           test -s android/app/build.gradle
           test -s android/app/src/main/assets/public/index.html
           test -s android/app/src/main/assets/public/posters.manifest.json
@@ -80,8 +95,8 @@ jobs:
           grep -Fq 'applicationId "com.bitanime.pro"' android/app/build.gradle
           VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')"
           VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]+"[^"]+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          test "$VERSION_CODE" = "133"
-          test "$VERSION_NAME" = "122.2"
+          test "$VERSION_CODE" = "134"
+          test "$VERSION_NAME" = "122.3"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           grep -Fq 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml
@@ -89,7 +104,7 @@ jobs:
           grep -Fq 'parseContentRange' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'onHostActivityResumed' android/app/src/main/java/com/bitanime/pro/BitAnimeOtaUpdater.java
           grep -Fq 'private final Runnable blackScreenWatchdog;' android/app/src/main/java/com/bitanime/pro/BitAnimeHybridPlayer.java
-          echo "Verified BitAnime Pro v122.2 (Build 133)."
+          echo "Verified BitAnime Pro v122.3 (Build 134)."
 
       - name: Build & verify Debug APK, Signed Release APK, and real OTA latest.json
         id: build
@@ -157,13 +172,13 @@ jobs:
             "apkSizeBytes": $APK_BYTES,
             "sha256": "$APK_SHA256",
             "releaseNotes": [
-              "Fixed the background poster hydrator startup typo introduced in v122.1",
-              "Fixed Chromium and Android WebView poster blank-paint behavior in scrolled library cards",
-              "Added Romaji/Pinyin title aliases and WebView-safe detail data selection",
-              "Added automatic recovery checks for visible broken poster images",
-              "Retained PosterService cache, poster health diagnostics and manual poster repair"
+              "Exact title and curated-alias identity required for all automatic poster matches",
+              "Old weak-match poster cache and persisted cross-title poster URLs are discarded",
+              "Cross-anime duplicate URL and image fingerprint checks during poster build",
+              "Verified per-anime and per-season poster assets only; no unrelated poster fallback",
+              "Missing exact matches use their own title-labelled fallback instead of another anime artwork"
             ],
-            "minimumSupportedVersionCode": 94,
+            "minimumSupportedVersionCode": 133,
             "mandatory": false,
             "publishedAt": "$PUBLISHED_AT"
           }
@@ -228,7 +243,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${{ needs.build-apk.outputs.version_name }}"
-          NOTES_FILE="docs/V122_2_CHANGELOG.md"
+          NOTES_FILE="docs/V122_3_CHANGELOG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-ota/* --clobber
           else
