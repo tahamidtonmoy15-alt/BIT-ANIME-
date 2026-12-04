@@ -1,0 +1,35 @@
+name: Inspect BitAnime v124.1 poster source
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/inspect-source.yml'
+permissions:
+  contents: read
+jobs:
+  extract-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Extract poster source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_PATH="BITANIME_v124_1_MasterPosterAndWatchOrderFix_Source_GitHub.zip"
+          test -s "$ZIP_PATH"
+          mkdir -p inspect-source
+          unzip -q "$ZIP_PATH" -d /tmp/bitanime-source
+          cp -a /tmp/bitanime-source/tools inspect-source/
+          cp /tmp/bitanime-source/posters.manifest.json inspect-source/
+          if [ -f /tmp/bitanime-source/docs/V124_1_CHANGELOG.md ]; then
+            mkdir -p inspect-source/docs
+            cp /tmp/bitanime-source/docs/V124_1_CHANGELOG.md inspect-source/docs/
+          fi
+          find inspect-source -maxdepth 3 -type f -printf '%p %s bytes\n' | sort
+      - name: Upload inspection bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitanime-v1241-poster-source-inspection
+          path: inspect-source/
+          retention-days: 1
