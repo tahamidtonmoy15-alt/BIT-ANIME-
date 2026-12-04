@@ -191,7 +191,7 @@ new_prev = '''          const nodeAniId = Number(node.anilistId || node.id) || 0
 once(old_prev, new_prev, "remove positional season merge")
 
 # 8) Poster for a later season is accepted only from the exact graph node or exact-ID previous season.
-poster_start = html.index("              poster: (() => {", html.index("const nodeAniId ="))
+poster_start = html.index("poster: (() => {", html.index("const nodeAniId = Number(node.anilistId || node.id) || 0;"))
 poster_end = html.index("              })(),", poster_start) + len("              })(),")
 poster_fn = r'''              poster: (() => {
                 const nodeId = Number(node.anilistId || node.id) || 0;
