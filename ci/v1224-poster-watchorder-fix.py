@@ -245,22 +245,26 @@ if old_score in html:
 elif "ratio < 0.80" not in html:
     print("Source variant: root candidate scorer retained; final root gate remains active.")
 # Validate watch-order root against the selected anime title/aliases before accepting the graph.
-root_text_marker = 'const _woText = woEntries.map(x => \`\${x?.label || ""} \${x?.name || ""} \${x?.romaji || ""}\`).join(" ").toLowerCase();'
-if root_text_marker not in html:
+root_text_match = re.search(r'(?m)^([ \t]*)const _woText = woEntries\.map\(x\s*=>.*?\.toLowerCase\(\);', html)
+if not root_text_match:
     raise SystemExit("Watch-order root validation insertion point not found")
-root_guard = '''\n          const _woRoot = woEntries[0] || {};
-          const _woRootText = String(_woRoot.label || _woRoot.fullTitle || _woRoot.name || _woRoot.romaji || "");
-          const _woRootNorm = normalizeTitle(_woRootText);
-          const _animeNames = [anime.title || "", anime.romaji || "", anime.englishTitle || ""]
-            .concat(Array.isArray(anime.altTitles) ? anime.altTitles : [])
-            .map(x => normalizeTitle(x)).filter(Boolean);
-          const _animeWordLists = _animeNames.map(x => x.split(" ").filter(w => w.length >= 2));
-          const _rootWordSet = new Set(_woRootNorm.split(" "));
-          const _rootIdentityOk = _animeNames.includes(_woRootNorm) ||
-            _animeWordLists.some(words => words.length >= 2 &&
-              words.filter(w => _rootWordSet.has(w)).length >= Math.ceil(words.length * 0.85));
-          if (!_rootIdentityOk) woEntries = null;'''
-html = html.replace(root_text_marker, root_text_marker + root_guard, 1)
+root_indent = root_text_match.group(1)
+root_guard_lines = [
+    'const _woRoot = woEntries[0] || {};',
+    'const _woRootText = String(_woRoot.label || _woRoot.fullTitle || _woRoot.name || _woRoot.romaji || "");',
+    'const _woRootNorm = normalizeTitle(_woRootText);',
+    'const _animeNames = [anime.title || "", anime.romaji || "", anime.englishTitle || ""]',
+    '  .concat(Array.isArray(anime.altTitles) ? anime.altTitles : [])',
+    '  .map(x => normalizeTitle(x)).filter(Boolean);',
+    'const _animeWordLists = _animeNames.map(x => x.split(" ").filter(w => w.length >= 2));',
+    'const _rootWordSet = new Set(_woRootNorm.split(" "));',
+    'const _rootIdentityOk = _animeNames.includes(_woRootNorm) ||',
+    '  _animeWordLists.some(words => words.length >= 2 &&',
+    '    words.filter(w => _rootWordSet.has(w)).length >= Math.ceil(words.length * 0.85));',
+    'if (!_rootIdentityOk) woEntries = null;'
+]
+root_guard = "\n".join(root_indent + line for line in root_guard_lines)
+html = html[:root_text_match.end()] + "\n" + root_guard + html[root_text_match.end():]
 old_threshold = 'if ((_woHits / _chkTokens.length) < 0.40) {'
 if old_threshold in html:
     html = html.replace(old_threshold, 'if ((_woHits / _chkTokens.length) < 0.85) {', 1)
