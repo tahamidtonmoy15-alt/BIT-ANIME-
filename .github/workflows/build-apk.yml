@@ -18,7 +18,6 @@ on:
       - 'android/**'
       - 'tools/**'
       - 'posters.manifest.json'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
