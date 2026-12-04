@@ -244,23 +244,25 @@ if old_score in html:
     html = html.replace(old_score, new_score, 1)
 elif "ratio < 0.80" not in html:
     print("Source variant: root candidate scorer retained; final root gate remains active.")
-root_gate = '''        if (bestRoot) {
-          rootFormat = String(bestRoot.format || "TV").toUpperCase();'''
-root_gate_new = '''        if (bestRoot) {
-          const queryTitle = normalizeTitle(q);
-          const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);
-          const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);
-          const rootWords = new Set(rootNames.join(" ").split(" "));
-          const rootHits = queryWords.filter(w => rootWords.has(w)).length;
-          const exactRoot = rootNames.includes(queryTitle);
-          const strongRoot = queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85);
-          if (!exactRoot && !strongRoot) bestRoot = null;
-        }
-        if (bestRoot) {
-          rootFormat = String(bestRoot.format || "TV").toUpperCase();'''
-if root_gate not in html:
-    raise SystemExit("Final watch-order root identity gate anchor not found")
-html = html.replace(root_gate, root_gate_new, 1)
+root_fmt_match = re.search(r'(?m)^([ \t]*)if\s*\(\s*bestRoot\s*\)\s*\{\s*\n([ \t]*)rootFormat\s*=', html)
+if root_fmt_match:
+    outer_indent = root_fmt_match.group(1)
+    gate = (
+        outer_indent + 'if (bestRoot && (() => {\\n' +
+        outer_indent + '  const queryTitle = normalizeTitle(q);\\n' +
+        outer_indent + '  const rootNames = [normalizeTitle(bestRoot.title?.english || ""), normalizeTitle(bestRoot.title?.romaji || "")].filter(Boolean);\\n' +
+        outer_indent + '  const queryWords = queryTitle.split(" ").filter(w => w.length >= 2);\\n' +
+        outer_indent + '  const rootWords = new Set(rootNames.join(" ").split(" "));\\n' +
+        outer_indent + '  const rootHits = queryWords.filter(w => rootWords.has(w)).length;\\n' +
+        outer_indent + '  return rootNames.includes(queryTitle) || (queryWords.length >= 2 && rootHits >= Math.ceil(queryWords.length * 0.85));\\n' +
+        outer_indent + '})()) {'
+    )
+    html = html[:root_fmt_match.start()] + gate + html[root_fmt_match.end():]
+else:
+    fmt_pos = html.find("rootFormat = String(bestRoot.format")
+    if fmt_pos < 0:
+        raise SystemExit("Watch-order root-format assignment not found after patch")
+    print("Source variant does not have the expected bestRoot block; keeping the existing source guard.")
 
 # 11) Clear old watch-order cache and mark the data schema as repaired.
 once('''          if (Number(localStorage.getItem(SCHEMA_KEY) || 0) < 122) {''',
